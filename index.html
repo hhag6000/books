@@ -295,6 +295,14 @@ body.reading::before,body.reading::after{display:none}
   <label>Direction<select id="fD"><option value="rtl">عربي (RTL)</option><option value="ltr">English (LTR)</option></select></label>
   <div class="row"><button class="btn" value="ok">Save</button><button class="btn alt" value="cancel">Cancel</button></div>
 </form></dialog>
+<dialog id="ocrDlg"><form method="dialog">
+  <h3>قراءة النص (OCR)</h3>
+  <p style="margin:0 0 14px;font:400 13px/1.8 system-ui,'Noto Sans Arabic',sans-serif;color:var(--mute);direction:rtl;text-align:right">الكتاب ده صور من غير نص (<b id="ocrN"></b> صفحة). أقدر أقرا الكلام من الصور وأرتبه فقرات على خلفية بيضا. محتاج إنترنت أول مرة وبياخد وقت (كام ثانية لكل صفحة)، ومرة واحدة بس — النتيجة بتتحفظ.</p>
+  <label style="direction:rtl;text-align:right">لغة الكتاب<select id="ocrL">
+    <option value="deu">ألماني (Deutsch)</option><option value="eng">إنجليزي</option><option value="ara">عربي</option><option value="ara+eng">عربي + إنجليزي</option>
+    <option value="fra">فرنسي</option><option value="spa">إسباني</option><option value="ita">إيطالي</option><option value="tur">تركي</option><option value="rus">روسي</option></select></label>
+  <div class="row"><button class="btn" value="ok">ابدأ</button><button class="btn alt" value="cancel">لأ، افتحه عادي</button></div>
+</form></dialog>
 <div id="rd">
   <div id="st">
     <div class="pg" id="bl"></div>
@@ -372,7 +380,7 @@ function layout(blocks){
     if(b.k==='i'){let dw=Math.max(maxW*.25,Math.min(maxW,maxW*(b.fw||1))),dh=dw*(b.r||.75);const mh=PH-2*PM-70;
       if(dh>mh){dw*=mh/dh;dh=mh}
       if(y+dh>PH-PM-16&&items.length)newPage();
-      const im=new Image();im.src=b.src;items.push({img:true,im,x:(PW-dw)/2,y:y+4,w:dw,h:dh});y+=dh+18;continue}
+      items.push({img:true,src:b.src,x:(PW-dw)/2,y:y+4,w:dw,h:dh});y+=dh+18;continue}
     const head=b.k==='h',note=b.k==='f',fs=head?FS+6:note?FS-6:FS,lh=head?LH+10:note?LH-12:LH;
     c.font=(head&&!b.rtl?'600 ':'')+fs+'px '+FONT;c.direction=b.rtl?'rtl':'ltr';
     if(head&&items.length)y+=12;if(note&&!b._n)y+=0;
@@ -404,7 +412,7 @@ async function textSource(blocks,label,rt,cover,title,light){
   if(!pages.length)throw new Error('No readable text was found in this file.');
   return{kind:label.toLowerCase(),title,n:pages.length,aspect:PW/PH,dark:!light,dir:rt?'rtl':'ltr',
     cover:cover||((t,d)=>makeCover(t,label,d==='rtl')),render:async k=>null,pages,
-    destroy(){}, async _render(k,w){await Promise.all(pages[k].filter(i=>i.img).map(i=>i.im.decode().catch(()=>{})));return drawPage(pages[k],k,w,light)}}}
+    destroy(){}, async _render(k,w){const ims=pages[k].filter(i=>i.img);for(const i of ims)if(!i.im){i.im=new Image();i.im.src=i.src}await Promise.all(ims.map(i=>i.im.decode().catch(()=>{})));return drawPage(pages[k],k,w,light)}}}
 
 function htmlBlocks(html){
   const doc=new DOMParser().parseFromString(html,'text/html');
@@ -617,7 +625,7 @@ async function pageImages(pg,vp){
   /* صور متقطعة لشرائح: نلمها */
   let ch=true;while(ch){ch=false;for(let i=0;i<rects.length&&!ch;i++)for(let j=i+1;j<rects.length;j++){const a=rects[i],b=rects[j];
     if(a.x0<=b.x1+4&&b.x0<=a.x1+4&&a.y0<=b.y1+4&&b.y0<=a.y1+4){a.x0=Math.min(a.x0,b.x0);a.x1=Math.max(a.x1,b.x1);a.y0=Math.min(a.y0,b.y0);a.y1=Math.max(a.y1,b.y1);rects.splice(j,1);ch=true;break}}}
-  const sc=Math.min(2.2,1200/vp.width),cv=mk(vp.width*sc,vp.height*sc),g=cv.getContext('2d');
+  const sc=Math.max(1,Math.min(1.8,1100/vp.width)),cv=mk(vp.width*sc,vp.height*sc),g=cv.getContext('2d');
   g.fillStyle='#fff';g.fillRect(0,0,cv.width,cv.height);
   await pg.render({canvasContext:g,viewport:pg.getViewport({scale:sc})}).promise;
   const out=[];
@@ -625,23 +633,100 @@ async function pageImages(pg,vp){
     const sx=Math.max(0,Math.floor(r.x0*sc)),sy=Math.max(0,Math.floor(r.y0*sc)),sw=Math.min(cv.width-sx,Math.ceil((r.x1-r.x0)*sc)),sh=Math.min(cv.height-sy,Math.ceil((r.y1-r.y0)*sc));
     if(sw<8||sh<8)continue;
     const k=Math.min(1,900/sw),c2=mk(sw*k,sh*k);c2.getContext('2d').drawImage(cv,sx,sy,sw,sh,0,0,c2.width,c2.height);
-    out.push({ytop:vp.height-r.y0,src:c2.toDataURL('image/jpeg',.82),fw:Math.min(1,Math.max(.3,(r.x1-r.x0)/vp.width/.8)),r:sh/sw})}
+    out.push({ytop:vp.height-r.y0,src:c2.toDataURL('image/jpeg',.8),fw:Math.min(1,Math.max(.3,(r.x1-r.x0)/vp.width/.8)),r:sh/sw})}
   cv.width=1;cv.height=1;return out}
+async function sniffText(d){
+  const N=d.numPages,k=Math.min(8,N),ids=new Set();let c=0;
+  for(let i=0;i<k;i++)ids.add(Math.max(1,Math.min(N,Math.round(1+(N-1)*(i+.5)/k))));
+  for(const n of ids){const tc=await (await d.getPage(n)).getTextContent();c+=tc.items.reduce((a,x)=>a+((x.str||'').trim().length),0)}
+  return c/ids.size}
 async function extractBlocks(d,prog){
   const pgs=[];
   for(let n=1;n<=d.numPages;n++){
     if(prog&&(n%4===1||n===d.numPages))prog(n,d.numPages);
     const pg=await d.getPage(n),tc=await pg.getTextContent(),vp=pg.getViewport({scale:1}),vh=vp.height;
+    if(rfCancel)throw new Error('OCRCANCEL');
+    if(n%3===0)await new Promise(r=>setTimeout(r));
     let imgs=[];try{imgs=await pageImages(pg,vp)}catch(e){console.warn('img',e)}
     pgs.push({vh,imgs,items:tc.items.filter(i=>i.str&&i.str.trim()&&i.transform).map(i=>{const t=i.transform;
       return{s:i.str,x:t[4],y:t[5],w:i.width||0,h:Math.abs(i.height)||Math.hypot(t[2],t[3])||10,rot:Math.abs(t[1])>.15*Math.hypot(t[0],t[1])}})})}
   return buildBlocks(pgs)}
+let tessP=null,rfCancel=false;
+function loadTess(){return tessP||(tessP=new Promise((ok,no)=>{
+  if(window.Tesseract)return ok(window.Tesseract);
+  const sc=document.createElement('script');sc.src='https://cdnjs.cloudflare.com/ajax/libs/tesseract.js/5.1.1/tesseract.min.js';
+  sc.onload=()=>ok(window.Tesseract);sc.onerror=()=>{tessP=null;no(new Error('مقدرتش أحمّل محرك OCR (محتاج إنترنت)'))};document.head.appendChild(sc)}))}
+function askOcr(n){return new Promise(ok=>{const d=$('#ocrDlg');$('#ocrN').textContent=n;d.returnValue='';d.onclose=()=>ok(d.returnValue==='ok'?$('#ocrL').value:null);d.showModal()})}
+function ocrItems(data,sc,vh){
+  let L=data.lines&&data.lines.length?data.lines:[];
+  if(!L.length&&data.blocks)for(const b of data.blocks)for(const p of (b.paragraphs||[]))for(const l of (p.lines||[]))L.push(l);
+  if(!L.length&&data.words&&data.words.length)L=[{bbox:null,words:data.words}];
+  const out=[];
+  for(const l of L){
+    const ws=(l.words||[]).filter(w=>w&&w.bbox&&String(w.text||'').trim()&&(w.confidence==null||w.confidence>=30));
+    if(!ws.length)continue;
+    const y0=l.bbox?l.bbox.y0:Math.min(...ws.map(w=>w.bbox.y0)),y1=l.bbox?l.bbox.y1:Math.max(...ws.map(w=>w.bbox.y1)),lh=y1-y0;
+    if(lh<=0)continue;
+    const yb=y1-.18*lh,hf=lh*.78/sc;
+    for(const w of ws)out.push({s:String(w.text),x:w.bbox.x0/sc,y:vh-yb/sc,w:(w.bbox.x1-w.bbox.x0)/sc,h:hf,rot:false})}
+  return out}
+const hasWords=d=>!!(d&&((d.lines&&d.lines.length)||(d.blocks&&d.blocks.length)||(d.words&&d.words.length)));
+const fmtT=ms=>{const m=Math.max(1,Math.round(ms/60000));return m>=60?Math.floor(m/60)+' س '+(m%60)+' د':m+' د'};
+async function ocrBlocks(d,lang,prog,key){
+  const T=await loadTess();rfCancel=false;
+  const m=$('#msg'),h=()=>{rfCancel=true};m.addEventListener('click',h);
+  const N=d.numPages,mobile=/Mobi|Android|iPhone|iPad/i.test(navigator.userAgent),
+    nW=Math.max(1,Math.min(mobile?2:4,(navigator.hardwareConcurrency||2)-1));
+  const pgs=new Array(N),workers=[];let sch=null,fin=0,fresh=0;
+  try{
+    msg('بحمّل محرك OCR واللغة... (أول مرة بتاخد وقت)');
+    sch=T.createScheduler();
+    for(let i=0;i<nW;i++){const w=await T.createWorker(lang,1,{logger:()=>{}});workers.push(w);sch.addWorker(w)}
+    /* نكمّل من حيث وقفنا لو كان فيه محاولة قبل كده */
+    const part=await rget(key);
+    if(part&&part.v===RFV&&part.blocks&&part.blocks.lang===lang&&part.blocks.N===N)part.blocks.pgs.forEach((p,i)=>{if(p){pgs[i]=p;fin++}});
+    const t0=Date.now(),inflight=new Set();let lastSave=Date.now();
+    const save=()=>rput(key,{lang,N,pgs:pgs.map(p=>p||null)});
+    const report=()=>{const el=Date.now()-t0,eta=fresh?el/fresh*(N-fin):0;msg('قراءة النص من الصور (OCR): صفحة '+fin+' / '+N+(fresh>3?' — باقي حوالي '+fmtT(eta):'')+' — اضغط هنا للإلغاء')};
+    report();
+    for(let n=1;n<=N;n++){
+      if(pgs[n-1])continue;
+      if(rfCancel)throw new Error('OCRCANCEL');
+      const pg=await d.getPage(n),v1=pg.getViewport({scale:1}),sc=Math.min(2,Math.max(1.2,1500/v1.width)),vp=pg.getViewport({scale:sc}),cv=mk(vp.width,vp.height),g=cv.getContext('2d');
+      g.fillStyle='#fff';g.fillRect(0,0,cv.width,cv.height);
+      await pg.render({canvasContext:g,viewport:vp}).promise;
+      const job=(async()=>{
+        try{
+          let r=await sch.addJob('recognize',cv,{},{text:true,blocks:true});
+          if(!hasWords(r.data))r=await sch.addJob('recognize',cv);
+          pgs[n-1]={vh:v1.height,imgs:[],items:ocrItems(r.data,sc,v1.height)}}
+        catch(e){console.warn('ocr page',n,e);pgs[n-1]={vh:v1.height,imgs:[],items:[]}}
+        cv.width=1;cv.height=1;fin++;fresh++;report();
+        if(Date.now()-lastSave>20000){lastSave=Date.now();save()}
+      })();
+      const p=job.finally(()=>inflight.delete(p));inflight.add(p);
+      if(inflight.size>=nW+1)await Promise.race(inflight)}
+    await Promise.all(inflight);
+    await rdel(key);
+    return buildBlocks(pgs)}
+  catch(e){try{if(fin>0)await save2(key,lang,N,pgs)}catch(_){}throw e}
+  finally{m.removeEventListener('click',h);try{sch&&await sch.terminate()}catch(e){}}}
+const save2=(key,lang,N,pgs)=>rput(key,{lang,N,pgs:Array.from(pgs,p=>p||null)});
 async function reflowPdf(s,b){
   const rec=await rget(b.id);let blocks=rec&&rec.v===RFV?rec.blocks:null;
   if(!blocks||!blocks.length){
-    blocks=await extractBlocks(s.pdfDoc,(i,n)=>msg('Preparing text '+i+' / '+n+' ...'));
-    const chars=blocks.reduce((a,x)=>a+x.t.length,0);
-    if(!blocks.length||chars<s.n*40)throw new Error('NOTEXT');
+    try{
+      if(await sniffText(s.pdfDoc)<25)throw new Error('NOTEXT');
+      rfCancel=false;const mm=$('#msg'),hc=()=>{rfCancel=true},t0=Date.now();mm.addEventListener('click',hc);
+      try{blocks=await extractBlocks(s.pdfDoc,(i,n)=>msg('بجهّز النص: صفحة '+i+' / '+n+(i>6?' — باقي حوالي '+fmtT((Date.now()-t0)/i*(n-i)):'')+' — اضغط هنا للإلغاء'))}
+      finally{mm.removeEventListener('click',hc)}
+      const chars=blocks.reduce((a,x)=>a+x.t.length,0);
+      if(!blocks.length||chars<s.n*40)throw new Error('NOTEXT')}
+    catch(e){
+      if(!e||e.message!=='NOTEXT')throw e;
+      const lg=await askOcr(s.n);if(!lg)throw e;
+      blocks=await ocrBlocks(s.pdfDoc,lg,null,b.id+'#ocr');
+      if(!blocks.length||blocks.reduce((a,x)=>a+x.t.length,0)<s.n*15)throw new Error('NOTEXT')}
     await rput(b.id,blocks)}
   msg('Laying out pages ...');
   const r=await textSource(blocks,'PDF',true,null,b.title,true),orig=s;
@@ -1020,7 +1105,9 @@ function ensure(k){
 function drop(){cache.clear();urls.forEach(URL.revokeObjectURL);urls.clear()}
 const img=k=>urls.has(k)?`<img src="${urls.get(k)}" alt="">`:'';
 let pfT=0;
-function prefetch(){clearTimeout(pfT);const my=idx;pfT=setTimeout(async()=>{for(const k of [idx+1,idx-1,idx+2,idx-2]){if(busy||idx!==my||!book)return;try{await ensure(k)}catch(e){}await new Promise(r=>setTimeout(r,60))}},280)}
+function prefetch(){clearTimeout(pfT);const my=idx,d=lastDir;
+  ensure(idx+d).then(()=>ensure(idx+2*d)).catch(()=>{});
+  pfT=setTimeout(async()=>{for(const k of [idx-d,idx+2*d,idx-2*d]){if(busy||idx!==my||!book)return;try{await ensure(k)}catch(e){}await new Promise(r=>setTimeout(r,50))}},200)}
 function setTop(){
   tp.innerHTML=img(idx);try{const ec=edge.get(idx)||(src&&src.dark?'#141414':'#fff'),m=document.querySelector('meta[name=theme-color]');if(m)m.content=ec;document.documentElement.style.background=ec;$('#rd').style.background=ec}catch(e){}
   $('#ftt').textContent=`${book.title} - صفحة ${idx+1} / ${N}`+(paused?'  · ⏸':'');$('#pbar').style.width=((idx+1)/N*100)+'%';
@@ -1050,7 +1137,9 @@ async function openBook(b,noRf){goFS();
       try{s=await reflowPdf(s,b)}
       catch(e){
         try{localStorage.setItem('rf:'+b.id,'0')}catch(_){}
-        msg(e&&e.message==='NOTEXT'?'This PDF is scanned images with no selectable text, so it was opened as normal pages.':'Could not re-flow this PDF: '+((e&&e.message)||e),1);
+        if(e&&e.message==='NOTEXT'){setTimeout(()=>{msg('الكتاب ده صور ممسوحة (سكانر) ومفيهوش نص حقيقي، فاتفتح بصفحاته الأصلية. إعادة التنسيق بتشتغل بس مع الكتب اللي نصها حقيقي.');clearTimeout(mt);mt=setTimeout(()=>msg(''),6000)},900)}
+        else if(e&&e.message==='OCRCANCEL'){msg('اتلغت إعادة التنسيق، واتفتح الكتاب عادي.')}
+        else msg('Could not re-flow this PDF: '+((e&&e.message)||e),1);
         s=await load(f)}}
     book=b;rtl=true;src=s;N=s.n;book.aspect=s.aspect;
     {let i0;if(s.reflow){let sv=null;try{sv=localStorage.getItem('bkr:'+b.id)}catch(_){}i0=sv!==null?+sv:Math.round(ls('bk:'+b.id)/Math.max(1,s.origN-1)*(N-1))}else i0=ls('bk:'+b.id);
@@ -1128,28 +1217,31 @@ function begin(side,bottom){
   busy=true;tp.innerHTML=fb.innerHTML=img(idx);bl.innerHTML=img(idx+stp);
   const sv=bottom?1:-1;cur={side,stp,sg:side==='L'?1:-1,sv,C:[side==='L'?0:W,bottom?H:0]};cur.P=cur.C;
   sh.style.display=fw.style.display='block';draw(cur.C[0],cur.C[1]);return cur}
+let curGo=null,goSeq=0,lastDir=1;
 function go(F,ms,arch,done,released){
   const P0=cur.P,t0=performance.now();let fin=false,wd=0;
-  const finish=()=>{if(fin)return;fin=true;clearTimeout(wd);try{done()}catch(e){console.error(e);try{end(false)}catch(_){}busy=false;cur=null}};
+  const finish=()=>{if(fin)return;fin=true;clearTimeout(wd);if(curGo&&curGo.id===myId)curGo=null;try{done()}catch(e){console.error(e);try{end(false)}catch(_){}busy=false;cur=null}};
+  const myId=++goSeq;curGo={id:myId,skip(){if(fin)return;try{draw(F[0],F[1])}catch(e){}finish()}};
   wd=setTimeout(finish,ms+1500); /* حماية: لو الأنيميشن وقف في النص نكمّل القلب بدل ما يعلّق */
-  (function fr(t){if(fin)return;const k=Math.max(0,Math.min(1,(t-t0)/ms)),e=released?1-Math.pow(1-k,3):-(Math.cos(Math.PI*k)-1)/2;
+  (function fr(t){if(fin)return;const k=Math.max(0,Math.min(1,(t-t0)/ms)),e=released?1-Math.pow(1-k,3):1-Math.pow(1-k,2.2);
     try{draw(P0[0]+(F[0]-P0[0])*e,P0[1]+(F[1]-P0[1])*e-cur.sv*H*arch*Math.sin(Math.PI*e))}catch(err){console.error(err);return finish()}
     k<1?requestAnimationFrame(fr):finish()})(t0)}
 function end(ok){
   if(!cur){busy=false;return}
-  if(ok)idx+=cur.stp;
+  if(ok){idx+=cur.stp;lastDir=cur.stp}
   tp.style.clipPath='none';sh.style.display=fw.style.display='none';cur=null;busy=false;setTop()}
 async function turn(side,bottom=true){
+  if(busy&&curGo)curGo.skip();
   const stp=stepOf(side);if(busy||idx+stp<0||idx+stp>=N)return;
   try{await Promise.all([ensure(idx),ensure(idx+stp)])}catch(e){console.error(e);return}
   if(busy)return;
-  if(begin(side,bottom))go([cur.C[0]+cur.sg*2*W,cur.C[1]],820,.22,()=>end(true))}
+  if(begin(side,bottom))go([cur.C[0]+cur.sg*2*W,cur.C[1]],540,.22,()=>end(true))}
 const pos=e=>{const r=st.getBoundingClientRect();return[e.clientX-r.left,e.clientY-r.top]};
-st.onpointerdown=e=>{if(busy)return;const[x,y]=pos(e),t=performance.now();
+st.onpointerdown=e=>{if(busy&&curGo)curGo.skip();if(busy)return;const[x,y]=pos(e),t=performance.now();
   ptr={x0:x,y0:y,x,y,t,lt:t,vx:0,side:x<W/2?'L':'R',bottom:y>H/2,on:false};st.setPointerCapture(e.pointerId)};
 st.onpointermove=e=>{if(!ptr)return;const[x,y]=pos(e),now=performance.now();
   ptr.vx=(x-ptr.x)/Math.max(1,now-ptr.lt)*.6+ptr.vx*.4;ptr.x=x;ptr.y=y;ptr.lt=now;
-  if(!ptr.on&&(ptr.side==='L'?1:-1)*(x-ptr.x0)>8){if(!begin(ptr.side,ptr.bottom)){ensure(idx+stepOf(ptr.side)).catch(()=>{});return}ptr.on=true}
+  if(!ptr.on&&Math.abs(x-ptr.x0)>8&&Math.abs(x-ptr.x0)>Math.abs(y-ptr.y0)*.5){ptr.side=x>ptr.x0?'L':'R';if(!begin(ptr.side,ptr.bottom)){ensure(idx+stepOf(ptr.side)).catch(()=>{});return}ptr.on=true}
   if(ptr.on){const m=Math.max(0,cur.sg*(x-ptr.x0))*1.7,q=Math.min(1,m/(2*W));
     draw(cur.C[0]+cur.sg*m,cur.C[1]-cur.sv*H*.18*Math.sin(Math.PI*q)+cur.sv*Math.min(0,cur.sv*(y-ptr.y0))*.8)}};
 st.onpointerup=e=>{if(!ptr)return;const p=ptr;ptr=null;
@@ -1158,7 +1250,7 @@ st.onpointerup=e=>{if(!ptr)return;const p=ptr;ptr=null;
     const F=ok?[cur.C[0]+sg*2*W,cur.C[1]]:cur.C,dist=Math.hypot(F[0]-cur.P[0],F[1]-cur.P[1]),
       ms=Math.max(220,Math.min(620,3*dist/Math.max(1.8*Math.abs(p.vx),2.2*W/600)));
     go(F,ms,ok?.05:0,()=>end(ok),true)
-  }else if(performance.now()-p.t<500&&Math.hypot(p.x-p.x0,p.y-p.y0)<12){if(p.x0<W*.28)turn('L',p.bottom);else if(p.x0>W*.72)turn('R',p.bottom);else toggleUI()}};
+  }else if(performance.now()-p.t<500&&Math.hypot(p.x-p.x0,p.y-p.y0)<12){if(p.x0<W*.28)turn('L',true);else if(p.x0>W*.72)turn('R',true);else toggleUI()}};
 st.onpointercancel=()=>{if(ptr&&ptr.on)end(false);ptr=null};
 st.onlostpointercapture=()=>{if(ptr&&ptr.on)end(false);ptr=null};
 addEventListener('keydown',e=>{if(!book)return;
