@@ -733,8 +733,12 @@ $('#sc').onpointerup=scEnd;$('#sc').onpointercancel=scEnd;
 const probe=document.createElement('div');probe.style.cssText='position:fixed;left:0;top:0;width:0;height:0;visibility:hidden;pointer-events:none;padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom) 0';document.body.appendChild(probe);
 let SAT=0,SAB=0;
 function fit(){
-  const r=$('#rd').getBoundingClientRect();
-  W=Math.round(Math.max(innerWidth,r.width||0));H=Math.round(Math.max(innerHeight,r.height||0,document.documentElement.clientHeight||0));
+  const rdEl=$('#rd');rdEl.style.height='';
+  const sa=!!(navigator.standalone||(matchMedia&&matchMedia('(display-mode: standalone)').matches));
+  const gap=(sa&&innerHeight>innerWidth)?Math.max(0,Math.min(60,Math.round(screen.height-innerHeight))):0;
+  if(gap)rdEl.style.height=(innerHeight+gap)+'px';
+  const r=rdEl.getBoundingClientRect();
+  W=Math.round(Math.max(innerWidth,r.width||0));H=Math.round(Math.max(innerHeight+gap,r.height||0,document.documentElement.clientHeight||0));
   const cs=getComputedStyle(probe);SAT=parseFloat(cs.paddingTop)||0;SAB=parseFloat(cs.paddingBottom)||0;
   st.style.width=W+'px';st.style.height=H+'px'}
 /* يقص هوامش الصفحة ويكبّر الكلام على الشاشة كلها مع هامش كتاب */
@@ -772,11 +776,24 @@ function compose(pc){
   if(y>0){fade(T,0,y,0,y+fe,x,y,w,fe);fade(B,0,y+h,0,y+h-fe,x,y+h-fe,w,fe)}
   if(x>0){fade(L,x,0,x+fe,0,x,y,fe,h);fade(R,x+w,0,x+w-fe,0,x+w-fe,y,fe,h)}
   return{cv,color:rgb(T)}}
+
+/* الغلاف: يملا الشاشة من غير قص (تمطيط لحد حد معين)، والباقي بخلفية التطبيق الأحمر/الأسود */
+function appBg(g,w,h){
+  g.fillStyle='#000';g.fillRect(0,0,w,h);
+  const rg=(x,y,r,c)=>{const q=g.createRadialGradient(x,y,0,x,y,r);q.addColorStop(0,c);q.addColorStop(1,'rgba(0,0,0,0)');g.fillStyle=q;g.fillRect(0,0,w,h)},m=Math.max(w,h);
+  rg(w*.5,-h*.04,m*.62,'rgba(217,178,111,.16)');rg(w,h,m*.55,'rgba(225,29,46,.16)');rg(0,h*.6,m*.4,'rgba(225,29,46,.06)')}
+function coverFit(pc){
+  const d=Math.min(devicePixelRatio||1,3),cw=Math.round(W*d),ch=Math.round(H*d),cv=mk(cw,ch),g=cv.getContext('2d');
+  appBg(g,cw,ch);
+  const a=pc.width/pc.height,R=cw/ch,CAP=1.3;let dw,dh;
+  if(a>=R){dw=cw;dh=Math.min(ch,(cw/a)*CAP)}else{dh=ch;dw=Math.min(cw,(ch*a)*CAP)}
+  g.imageSmoothingQuality='high';g.drawImage(pc,Math.round((cw-dw)/2),Math.round((ch-dh)/2),Math.round(dw),Math.round(dh));
+  return{cv,color:'#000'}}
 function ensure(k){
   if(k<0||k>=N)return Promise.resolve('');
   if(!cache.has(k))cache.set(k,(async()=>{
     const dp=Math.min(devicePixelRatio||1,3),zoom=src.kind==='pdf'&&k>0&&cropOn,
-      pc=await src.render(k,Math.round(zoom?W*dp*1.4:Math.min(W,H*src.aspect)*dp)),o=(zoom&&fill(pc))||compose(pc),cv=o.cv;edge.set(k,o.color);
+      pc=await src.render(k,Math.round(zoom?W*dp*1.4:Math.min(W,H*src.aspect)*dp)),o=(zoom&&fill(pc))||(k===0&&src.kind==='pdf'&&coverFit(pc))||compose(pc),cv=o.cv;edge.set(k,o.color);
     const u=await new Promise(r=>cv.toBlob(b=>r(URL.createObjectURL(b)),'image/jpeg',.9));
     urls.set(k,u);return u})());
   return cache.get(k)}
