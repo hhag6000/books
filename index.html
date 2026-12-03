@@ -145,7 +145,7 @@ dialog input:focus,dialog select:focus{border-color:var(--acc)}
 body.drag #lib{outline:2px dashed var(--acc);outline-offset:-8px;border-radius:18px;background:rgba(225,29,46,.05)}
 
 /* ---------- القارئ (زي الأصلي) ---------- */
-#rd{display:none;position:fixed;inset:0;z-index:5;flex-direction:column;align-items:center;justify-content:center;overflow:hidden;background:#fff;animation:fade .45s}
+#rd{display:none;position:fixed;inset:0;height:100dvh;z-index:5;flex-direction:column;align-items:center;justify-content:center;overflow:hidden;background:#fff;animation:fade .45s}
 #rd.dkp{background:#141414}
 
 body.reading{overflow:hidden;overscroll-behavior:none}
@@ -360,7 +360,7 @@ function makeCover(title,label,rt){
   return c}
 
 /* تقسيم النص لصفحات (للـ EPUB / DOCX / TXT / HTML) */
-const PW=600,PH=860,PM=54,FS=19,LH=33;
+const PW=600,PM=40,FS=25,LH=43;let PH=860;
 function layout(blocks){
   const c=mk(10,10).getContext('2d'),pages=[],maxW=PW-2*PM;let items=[],y=PM;
   const newPage=()=>{pages.push(items);items=[];y=PM};
@@ -387,6 +387,7 @@ function drawPage(items,k,w){
   return cv}
 async function textSource(blocks,label,rt,cover,title){
   try{await Promise.race([Promise.all([document.fonts.load('19px "Noto Sans Arabic"','ع'),document.fonts.load('600 25px "Noto Sans Arabic"','ع')]),new Promise(r=>setTimeout(r,2500))])}catch(e){}
+  PH=Math.round(PW*Math.max(1.3,Math.min(2.3,innerHeight/innerWidth)));
   const pages=layout(blocks);
   if(!pages.length)throw new Error('No readable text was found in this file.');
   return{kind:label.toLowerCase(),title,n:pages.length,aspect:PW/PH,dark:true,dir:rt?'rtl':'ltr',
@@ -730,20 +731,54 @@ const scEnd=async e=>{if(!sdrag)return;sdrag=false;clearTimeout(sT);$('#sc').cla
   idx=sk;await ensure(idx);setTop()};
 $('#sc').onpointerup=scEnd;$('#sc').onpointercancel=scEnd;
 function fit(){
-  const vw=innerWidth,vh=innerHeight;
-  W=Math.floor(Math.min(vw,vh*book.aspect));H=Math.floor(W/book.aspect);
+  W=innerWidth;H=innerHeight;
   st.style.width=W+'px';st.style.height=H+'px'}
+/* يقص هوامش الصفحة ويكبّر الكلام على الشاشة كلها مع هامش كتاب */
+function fill(pc){
+  const q=pc.getContext('2d'),w=pc.width,h=pc.height,a=q.getImageData(0,0,w,h).data,at=(x,y)=>(y*w+x)*4,
+    bg=[0,1,2].map(j=>{const v=[];for(let x=0;x<w;x+=5)v.push(a[at(x,2)+j],a[at(x,h-3)+j]);return v.sort((m,n)=>m-n)[v.length>>1]}),
+    rc=new Uint16Array(h),cc=new Uint16Array(w),ex=Math.round(w*.01),ey=Math.round(h*.01);
+  for(let y=ey;y<h-ey;y++)for(let x=ex;x<w-ex;x++){const i=at(x,y);if(Math.abs(a[i]-bg[0])+Math.abs(a[i+1]-bg[1])+Math.abs(a[i+2]-bg[2])>110){rc[y]++;cc[x]++}}
+  const first=r=>r.findIndex(v=>v>1),last=r=>{let i=r.length-1;while(i>=0&&r[i]<2)i--;return i};
+  let x0=first(cc),x1=last(cc),y0=first(rc),y1=last(rc);
+  if(x0<0||y0<0||x1-x0<w*.3||y1-y0<h*.1)return null;
+  x0=Math.max(0,x0-4);y0=Math.max(0,y0-4);const bw=Math.min(w,x1+5)-x0,bh=Math.min(h,y1+5)-y0,
+    d=Math.min(devicePixelRatio||1,3),cv=mk(W*d,H*d),g=cv.getContext('2d'),mx=cv.width*.035,mt=cv.height*.055,mb=cv.height*.07,
+    aw=cv.width-2*mx,ah=cv.height-mt-mb;
+  let kx=Math.min(aw/bw,ah/bh),ky=Math.min(ah/bh,kx*1.35);
+  const dw=bw*kx,dh=bh*ky,color=`rgb(${bg})`;
+  g.fillStyle=color;g.fillRect(0,0,cv.width,cv.height);g.imageSmoothingQuality='high';
+  /* صفحة نصها فاضي (آخر فصل) تفضل من فوق */
+  g.drawImage(pc,x0,y0,bw,bh,(cv.width-dw)/2,mt+(bh<h*.5?0:(ah-dh)/2),dw,dh);
+  return{cv,color:bg.join()==''?'':color}}
+
+/* يحط الصفحة على ورقة بحجم الشاشة كلها ويدمج الفراغات بلون حواف الصفحة نفسها */
+const edge=new Map();
+function compose(pc){
+  const d=Math.min(devicePixelRatio||1,3),cv=mk(W*d,H*d),g=cv.getContext('2d'),k=Math.min(cv.width/pc.width,cv.height/pc.height),
+    w=Math.round(pc.width*k),h=Math.round(pc.height*k),x=Math.round((cv.width-w)/2),y=Math.round((cv.height-h)/2),q=pc.getContext('2d');
+  const col=(sx,sy,sw,sh)=>{const a=q.getImageData(sx,sy,sw,sh).data,c=[[],[],[]];for(let i=0;i<a.length;i+=16)for(let j=0;j<3;j++)c[j].push(a[i+j]);return c.map(v=>v.sort((m,n)=>m-n)[v.length>>1])};
+  const n=3,T=col(0,0,pc.width,n),B=col(0,pc.height-n,pc.width,n),L=col(0,0,n,pc.height),R=col(pc.width-n,0,n,pc.height),
+    rgb=(c,a=1)=>`rgba(${c},${a})`;
+  const wide=x>y,A=wide?L:T,Z=wide?R:B,bg=wide?g.createLinearGradient(0,0,cv.width,0):g.createLinearGradient(0,0,0,cv.height);
+  bg.addColorStop(0,rgb(A));bg.addColorStop(1,rgb(Z));g.fillStyle=bg;g.fillRect(0,0,cv.width,cv.height);
+  g.drawImage(pc,x,y,w,h);
+  const fe=Math.round(14*d),fade=(c,x0,y0,x1,y1,rx,ry,rw,rh)=>{const gr=g.createLinearGradient(x0,y0,x1,y1);gr.addColorStop(0,rgb(c));gr.addColorStop(1,rgb(c,0));g.fillStyle=gr;g.fillRect(rx,ry,rw,rh)};
+  if(y>0){fade(T,0,y,0,y+fe,x,y,w,fe);fade(B,0,y+h,0,y+h-fe,x,y+h-fe,w,fe)}
+  if(x>0){fade(L,x,0,x+fe,0,x,y,fe,h);fade(R,x+w,0,x+w-fe,0,x+w-fe,y,fe,h)}
+  return{cv,color:rgb(T)}}
 function ensure(k){
   if(k<0||k>=N)return Promise.resolve('');
   if(!cache.has(k))cache.set(k,(async()=>{
-    const cv=await src.render(k,Math.round(W*Math.min(devicePixelRatio||1,3)));
+    const dp=Math.min(devicePixelRatio||1,3),zoom=src.kind==='pdf'&&k>0&&cropOn,
+      pc=await src.render(k,Math.round(zoom?W*dp*1.4:Math.min(W,H*src.aspect)*dp)),o=(zoom&&fill(pc))||compose(pc),cv=o.cv;edge.set(k,o.color);
     const u=await new Promise(r=>cv.toBlob(b=>r(URL.createObjectURL(b)),'image/jpeg',.9));
     urls.set(k,u);return u})());
   return cache.get(k)}
 function drop(){cache.clear();urls.forEach(URL.revokeObjectURL);urls.clear()}
 const img=k=>urls.has(k)?`<img src="${urls.get(k)}" alt="">`:'';
 function setTop(){
-  tp.innerHTML=img(idx);try{const m=document.querySelector('meta[name=theme-color]');if(m)m.content=(src&&src.tc&&src.tc[idx])||(src&&src.dark?'#141414':'#fff')}catch(e){}
+  tp.innerHTML=img(idx);try{const m=document.querySelector('meta[name=theme-color]');if(m)m.content=edge.get(idx)||(src&&src.dark?'#141414':'#fff')}catch(e){}
   $('#ftt').textContent=`${book.title} - صفحة ${idx+1} / ${N}`+(paused?'  · ⏸':'');$('#pbar').style.width=((idx+1)/N*100)+'%';
   if(!paused)saveProg();scSync(idx);
   [idx+1,idx-1,idx+2,idx-2].forEach(ensure);
@@ -783,12 +818,12 @@ function syncCrop(){rd.classList.toggle('cropped',cropOn);$('#cr').setAttribute(
 $('#cr').onclick=async()=>{cropOn=!cropOn;try{localStorage.setItem('ui:crop2',cropOn?'1':'0')}catch(e){}syncCrop();await relayout()};
 
 async function layoutCrop(){
-  if(!src.trim||!cropOn){if(src.clearCrop)src.clearCrop();if(src.setFull)src.setFull(innerWidth/innerHeight);book.aspect=src.aspect;return}
+  if(true){if(src.clearCrop)src.clearCrop();book.aspect=src.aspect;return}
   let bb=null;try{bb=JSON.parse(localStorage.getItem('tr:'+book.id))}catch(e){}
   if(!bb||!(bb.w>0)){
     try{bb=await src.trim()}catch(e){bb=null}
     if(bb)try{localStorage.setItem('tr:'+book.id,JSON.stringify(bb))}catch(e){}}
-  if(bb)src.setCrop(bb,innerWidth/innerHeight);else src.clearCrop();
+  if(bb)src.setCrop(bb,bb.w*(src.pageAspect||(src.pageAspect=src.aspect))/bb.h);else src.clearCrop();
   book.aspect=src.aspect}
 async function relayout(){
   if(!book||busy||laying)return;laying=true;
@@ -806,7 +841,10 @@ const poly=p=>p.length?`polygon(${p.map(q=>q[0]+'px '+q[1]+'px').join(',')})`:'p
 function place(b,M,n){const D=W+H;
   b.style.cssText=`left:${M[0]-D}px;top:${M[1]-D}px;width:${2*D}px;height:${2*D}px;transform:rotate(${Math.atan2(n[1],n[0])}rad)`}
 function draw(px,py){
-  const{C,sg}=cur;py=Math.max(-H*.3,Math.min(H*1.3,py));cur.P=[px,py];
+  const{C,sg}=cur,sx=W-C[0];
+  /* الورقة مربوطة في الكعب: الركن ما يبعدش عنه أكتر من مقاس الورقة */
+  const lim=(oy,r)=>{const a=px-sx,b=py-oy,l=Math.hypot(a,b);if(l>r){px=sx+a*r/l;py=oy+b*r/l}};
+  lim(H,W);lim(0,Math.hypot(W,H));cur.P=[px,py];
   let dx=px-C[0],dy=py-C[1];if(sg*dx<6)dx=sg*6;
   const P=[C[0]+dx,C[1]+dy],M=[(C[0]+P[0])/2,(C[1]+P[1])/2],L=Math.hypot(dx,dy),nx=dx/L,ny=dy/L,n=[nx,ny],
     R=[[0,0],[W,0],[W,H],[0,H]],rm=clip(R,M,n,-1),kp=clip(R,M,n,1),
@@ -819,12 +857,12 @@ function begin(side,bottom){
   const stp=stepOf(side);
   if(busy||idx+stp<0||idx+stp>=N||!urls.has(idx)||!urls.has(idx+stp))return null;
   busy=true;tp.innerHTML=fb.innerHTML=img(idx);bl.innerHTML=img(idx+stp);
-  cur={side,stp,sg:side==='L'?1:-1,up:bottom?-1:1,C:[side==='L'?0:W,bottom?H:0]};cur.P=cur.C;
+  cur={side,stp,sg:side==='L'?1:-1,C:[side==='L'?0:W,H]};cur.P=cur.C;
   sh.style.display=fw.style.display='block';draw(cur.C[0],cur.C[1]);return cur}
-function go(F,ms,arch,done){
+function go(F,ms,arch,done,released){
   const P0=cur.P,t0=performance.now();
-  (function fr(t){const k=Math.min(1,(t-t0)/ms),e=k<.5?4*k*k*k:1-Math.pow(-2*k+2,3)/2;
-    draw(P0[0]+(F[0]-P0[0])*e,P0[1]+(F[1]-P0[1])*e+cur.up*H*arch*Math.sin(Math.PI*e));
+  (function fr(t){const k=Math.max(0,Math.min(1,(t-t0)/ms)),e=released?1-Math.pow(1-k,3):-(Math.cos(Math.PI*k)-1)/2;
+    draw(P0[0]+(F[0]-P0[0])*e,P0[1]+(F[1]-P0[1])*e-H*arch*Math.sin(Math.PI*e));
     k<1?requestAnimationFrame(fr):done()})(t0)}
 function end(ok){
   if(ok)idx+=cur.stp;
@@ -832,18 +870,21 @@ function end(ok){
 async function turn(side,bottom=true){
   const stp=stepOf(side);if(busy||idx+stp<0||idx+stp>=N)return;
   await Promise.all([ensure(idx),ensure(idx+stp)]);
-  if(begin(side,bottom))go([cur.C[0]+cur.sg*2.2*W,cur.C[1]],760,.16,()=>end(true))}
+  if(begin(side))go([cur.C[0]+cur.sg*2*W,H],820,.22,()=>end(true))}
 const pos=e=>{const r=st.getBoundingClientRect();return[e.clientX-r.left,e.clientY-r.top]};
 st.onpointerdown=e=>{if(busy)return;const[x,y]=pos(e),t=performance.now();
   ptr={x0:x,y0:y,x,y,t,lt:t,vx:0,side:x<W/2?'L':'R',bottom:y>H/2,on:false};st.setPointerCapture(e.pointerId)};
 st.onpointermove=e=>{if(!ptr)return;const[x,y]=pos(e),now=performance.now();
   ptr.vx=(x-ptr.x)/Math.max(1,now-ptr.lt)*.6+ptr.vx*.4;ptr.x=x;ptr.y=y;ptr.lt=now;
   if(!ptr.on&&(ptr.side==='L'?1:-1)*(x-ptr.x0)>8){if(!begin(ptr.side,ptr.bottom))return;ptr.on=true}
-  if(ptr.on)draw(cur.C[0]+(x-ptr.x0),cur.C[1]+(y-ptr.y0))};
+  if(ptr.on){const m=Math.max(0,cur.sg*(x-ptr.x0))*1.7,q=Math.min(1,m/(2*W));
+    draw(cur.C[0]+cur.sg*m,H-H*.18*Math.sin(Math.PI*q)+Math.min(0,y-ptr.y0)*.8)}};
 st.onpointerup=e=>{if(!ptr)return;const p=ptr;ptr=null;
   if(p.on){
     const sg=cur.sg,pr=sg*(cur.P[0]-cur.C[0])/W,v=sg*p.vx,ok=pr>.35?v>-.3:v>.45;
-    go(ok?[cur.C[0]+sg*2.2*W,cur.C[1]]:cur.C,ok?480:360,0,()=>end(ok))
+    const F=ok?[cur.C[0]+sg*2*W,H]:cur.C,dist=Math.hypot(F[0]-cur.P[0],F[1]-cur.P[1]),
+      ms=Math.max(220,Math.min(620,3*dist/Math.max(1.8*Math.abs(p.vx),2.2*W/600)));
+    go(F,ms,ok?.05:0,()=>end(ok),true)
   }else if(performance.now()-p.t<500&&Math.hypot(p.x-p.x0,p.y-p.y0)<12){if(p.x0<W*.28)turn('L',p.bottom);else if(p.x0>W*.72)turn('R',p.bottom);else toggleUI()}};
 st.onpointercancel=()=>{if(ptr&&ptr.on)end(false);ptr=null};
 addEventListener('keydown',e=>{if(!book)return;
