@@ -145,7 +145,8 @@ dialog input:focus,dialog select:focus{border-color:var(--acc)}
 body.drag #lib{outline:2px dashed var(--acc);outline-offset:-8px;border-radius:18px;background:rgba(225,29,46,.05)}
 
 /* ---------- القارئ (زي الأصلي) ---------- */
-#rd{display:none;position:fixed;inset:0;z-index:5;flex-direction:column;align-items:center;justify-content:center;overflow:hidden;background:radial-gradient(62% 38% at 50% -4%,rgba(217,178,111,.14),transparent 72%),radial-gradient(60% 40% at 100% 100%,rgba(225,29,46,.2),transparent 72%),#000;animation:fade .45s}
+#rd{display:none;position:fixed;inset:0;z-index:5;flex-direction:column;align-items:center;justify-content:center;overflow:hidden;background:#fff;animation:fade .45s}
+#rd.dkp{background:#141414}
 
 body.reading{overflow:hidden;overscroll-behavior:none}
 #top{position:absolute;z-index:20;top:0;left:0;right:0;direction:ltr;display:flex;align-items:center;gap:10px;padding:calc(10px + env(safe-area-inset-top)) calc(14px + env(safe-area-inset-right)) 0 calc(14px + env(safe-area-inset-left));pointer-events:none}
@@ -444,10 +445,25 @@ async function loadPdf(f){
     else{const nw=Math.min(1,h*t/P);x=Math.max(0,Math.min(1-nw,x+w/2-nw/2));w=nw}
     return{x,y,w,h}};
   const s={kind:'pdf',n:d.numPages,aspect:P,dark:false,box:null,
-    cover:()=>draw(p1,480),render:async(k,w)=>{const pg=await d.getPage(k+1);if(!s.box||(k>0&&k<d.numPages-1))return draw(pg,w,s.box);const full=await draw(pg,w),cv=mk(w,w/s.aspect),g=cv.getContext('2d');g.fillStyle='#0b0b0d';g.fillRect(0,0,cv.width,cv.height);const sc=Math.min(cv.width/full.width,cv.height/full.height);g.drawImage(full,(cv.width-full.width*sc)/2,(cv.height-full.height*sc)/2,full.width*sc,full.height*sc);return cv},destroy(){try{d.destroy()}catch(e){}},
+    cover:()=>draw(p1,480),render:async(k,w)=>{const pg=await d.getPage(k+1);
+    if(s.full){
+      const cw=Math.round(w),ch=Math.round(w/s.aspect),fw=Math.max(1,Math.round(Math.min(cw,ch*P))),pc=await draw(pg,fw),cv=mk(cw,ch),g=cv.getContext('2d'),
+        x=Math.round((cw-pc.width)/2),y=Math.round((ch-pc.height)/2);
+      if(k===0){
+        /* الغلاف: خلفية متدرجة من ألوان الغلاف نفسه عشان الشاشة كلها تتملي */
+        const tw=14,th=Math.max(2,Math.round(tw/P)),tcv=mk(tw,th),tg=tcv.getContext('2d');tg.drawImage(pc,0,0,tw,th);
+        g.imageSmoothingEnabled=true;g.imageSmoothingQuality='high';
+        const sc=Math.max(cw/tw,ch/th);g.drawImage(tcv,(cw-tw*sc)/2,(ch-th*sc)/2,tw*sc,th*sc);
+        try{const q=tg.getImageData(Math.floor(tw/2),0,1,1).data;s.tc[0]='rgb('+q[0]+','+q[1]+','+q[2]+')'}catch(e){}
+      }else{
+        let r=0,gr=0,b=0,n=0;
+        try{const q=pc.getContext('2d');for(const[sx,sy]of[[0,0],[pc.width-4,0],[0,pc.height-4],[pc.width-4,pc.height-4]]){const a=q.getImageData(Math.max(0,sx),Math.max(0,sy),4,4).data;for(let i=0;i<a.length;i+=4){r+=a[i];gr+=a[i+1];b+=a[i+2];n++}}}catch(e){}
+        const col=n?'rgb('+(r/n|0)+','+(gr/n|0)+','+(b/n|0)+')':'#fff';g.fillStyle=col;g.fillRect(0,0,cw,ch);s.tc[k]=col}
+      g.drawImage(pc,x,y);return cv}if(!s.box||(k>0&&k<d.numPages-1))return draw(pg,w,s.box);const full=await draw(pg,w),cv=mk(w,w/s.aspect),g=cv.getContext('2d');g.fillStyle='#0b0b0d';g.fillRect(0,0,cv.width,cv.height);const sc=Math.min(cv.width/full.width,cv.height/full.height);g.drawImage(full,(cv.width-full.width*sc)/2,(cv.height-full.height*sc)/2,full.width*sc,full.height*sc);return cv},destroy(){try{d.destroy()}catch(e){}},
     trim:trimOf,
-    setCrop(bb,t){s.box=fitBox(bb,t);s.aspect=s.box.w*P/s.box.h},
-    clearCrop(){s.box=null;s.aspect=P}};
+    setCrop(bb,t){s.full=false;s.box=fitBox(bb,t);s.aspect=s.box.w*P/s.box.h},
+    clearCrop(){s.box=null;s.full=false;s.aspect=P},
+    setFull(t){s.full=true;s.aspect=t},tc:{}};
   return s}
 
 /* ---- صورة واحدة ---- */
@@ -723,12 +739,13 @@ function ensure(k){
 function drop(){cache.clear();urls.forEach(URL.revokeObjectURL);urls.clear()}
 const img=k=>urls.has(k)?`<img src="${urls.get(k)}" alt="">`:'';
 function setTop(){
-  tp.innerHTML=img(idx);$('#ftt').textContent=`${book.title} - صفحة ${idx+1} / ${N}`+(paused?'  · ⏸':'');$('#pbar').style.width=((idx+1)/N*100)+'%';
+  tp.innerHTML=img(idx);try{const m=document.querySelector('meta[name=theme-color]');if(m)m.content=(src&&src.tc&&src.tc[idx])||(src&&src.dark?'#141414':'#fff')}catch(e){}
+  $('#ftt').textContent=`${book.title} - صفحة ${idx+1} / ${N}`+(paused?'  · ⏸':'');$('#pbar').style.width=((idx+1)/N*100)+'%';
   if(!paused)saveProg();scSync(idx);
   [idx+1,idx-1,idx+2,idx-2].forEach(ensure);
   [...cache.keys()].forEach(k=>{if(Math.abs(k-idx)>4){cache.get(k).then(()=>{URL.revokeObjectURL(urls.get(k));urls.delete(k)}).catch(()=>{});cache.delete(k)}})}
 const goFS=()=>{try{const e=document.documentElement,f=e.requestFullscreen||e.webkitRequestFullscreen;if(f&&!(document.fullscreenElement||document.webkitFullscreenElement)){const r=f.call(e,{navigationUI:'hide'});r&&r.catch&&r.catch(()=>{})}}catch(e){}};
-const outFS=()=>{try{if(document.fullscreenElement||document.webkitFullscreenElement){const f=document.exitFullscreen||document.webkitExitFullscreen;const r=f.call(document);r&&r.catch&&r.catch(()=>{})}}catch(e){}};
+const outFS=()=>{try{const m=document.querySelector('meta[name=theme-color]');if(m)m.content='#000'}catch(e){}try{if(document.fullscreenElement||document.webkitFullscreenElement){const f=document.exitFullscreen||document.webkitExitFullscreen;const r=f.call(document);r&&r.catch&&r.catch(()=>{})}}catch(e){}};
 async function openBook(b){goFS();
   msg('Opening book ...');
   try{
@@ -762,7 +779,7 @@ function syncCrop(){rd.classList.toggle('cropped',cropOn);$('#cr').setAttribute(
 $('#cr').onclick=async()=>{cropOn=!cropOn;try{localStorage.setItem('ui:crop2',cropOn?'1':'0')}catch(e){}syncCrop();await relayout()};
 
 async function layoutCrop(){
-  if(!src.trim||!cropOn){if(src.clearCrop)src.clearCrop();book.aspect=src.aspect;return}
+  if(!src.trim||!cropOn){if(src.clearCrop)src.clearCrop();if(src.setFull)src.setFull(innerWidth/innerHeight);book.aspect=src.aspect;return}
   let bb=null;try{bb=JSON.parse(localStorage.getItem('tr:'+book.id))}catch(e){}
   if(!bb||!(bb.w>0)){
     try{bb=await src.trim()}catch(e){bb=null}
