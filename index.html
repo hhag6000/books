@@ -450,11 +450,15 @@ async function loadPdf(f){
       const cw=Math.round(w),ch=Math.round(w/s.aspect),fw=Math.max(1,Math.round(Math.min(cw,ch*P))),pc=await draw(pg,fw),cv=mk(cw,ch),g=cv.getContext('2d'),
         x=Math.round((cw-pc.width)/2),y=Math.round((ch-pc.height)/2);
       if(k===0){
-        /* الغلاف: خلفية متدرجة من ألوان الغلاف نفسه عشان الشاشة كلها تتملي */
-        const tw=14,th=Math.max(2,Math.round(tw/P)),tcv=mk(tw,th),tg=tcv.getContext('2d');tg.drawImage(pc,0,0,tw,th);
-        g.imageSmoothingEnabled=true;g.imageSmoothingQuality='high';
-        const sc=Math.max(cw/tw,ch/th);g.drawImage(tcv,(cw-tw*sc)/2,(ch-th*sc)/2,tw*sc,th*sc);
-        try{const q=tg.getImageData(Math.floor(tw/2),0,1,1).data;s.tc[0]='rgb('+q[0]+','+q[1]+','+q[2]+')'}catch(e){}
+        /* الغلاف: كل جزء فاضي بياخد لون حافة الغلاف اللي جنبه (من غير تغبيش) */
+        const q=pc.getContext('2d'),pw=pc.width,ph=pc.height,
+          avg=(sx,sy,sw,sh)=>{try{const dd=q.getImageData(sx,sy,Math.max(1,sw),Math.max(1,sh)).data;let r=0,gg=0,bb=0,n=0;for(let i=0;i<dd.length;i+=4){r+=dd[i];gg+=dd[i+1];bb+=dd[i+2];n++}return'rgb('+(r/n|0)+','+(gg/n|0)+','+(bb/n|0)+')'}catch(e){return'#000'}},
+          top=avg(0,0,pw,3),bot=avg(0,ph-3,pw,3),lf=avg(0,0,3,ph),rt=avg(pw-3,0,3,ph);
+        g.fillStyle=top;g.fillRect(0,0,cw,y);
+        g.fillStyle=bot;g.fillRect(0,y+ph,cw,ch-y-ph);
+        g.fillStyle=lf;g.fillRect(0,y,x,ph);
+        g.fillStyle=rt;g.fillRect(x+pw,y,cw-x-pw,ph);
+        s.tc[0]=top;
       }else{
         let r=0,gr=0,b=0,n=0;
         try{const q=pc.getContext('2d');for(const[sx,sy]of[[0,0],[pc.width-4,0],[0,pc.height-4],[pc.width-4,pc.height-4]]){const a=q.getImageData(Math.max(0,sx),Math.max(0,sy),4,4).data;for(let i=0;i<a.length;i+=4){r+=a[i];gr+=a[i+1];b+=a[i+2];n++}}}catch(e){}
