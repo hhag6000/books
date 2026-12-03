@@ -54,7 +54,7 @@ h2{font:600 .95rem/1.2 Inter,"Noto Sans Arabic",sans-serif;margin:0}
 
 .panel{grid-column:span 2;position:relative;overflow:hidden;border-radius:14px;padding:14px 16px;display:flex;flex-direction:column;justify-content:center;gap:9px;min-width:0;
   background:linear-gradient(150deg,#240a0e,#0b0b0c 62%);border:1px solid #2e1a1d;animation:rise .6s .08s cubic-bezier(.2,.7,.2,1) both}
-.panel::before{content:"";position:absolute;inset:0;pointer-events:none;background:linear-gradient(115deg,transparent 38%,rgba(217,178,111,.11) 50%,transparent 62%);background-size:260% 100%;animation:sheen 7s linear infinite}
+.panel::before{content:"";position:absolute;inset:0;pointer-events:none;background:linear-gradient(115deg,transparent 38%,rgba(217,178,111,.11) 50%,transparent 62%);background-size:260% 100%;background-repeat:no-repeat;animation:sheen 7s linear infinite}
 .panel.go{cursor:pointer;transition:border-color .25s,transform .25s}.panel.go:hover{border-color:rgba(217,178,111,.5)}.panel.go:active{transform:scale(.99)}
 .lab{font-size:10px;letter-spacing:.16em;text-transform:uppercase;color:var(--gold);position:relative}
 .cr{display:flex;gap:13px;align-items:center;position:relative;min-height:0}
@@ -258,7 +258,7 @@ body.reading::before,body.reading::after{display:none}
 @keyframes popin{0%{opacity:0;transform:scale(.6) rotate(-4deg)}100%{opacity:1;transform:none}}
 @keyframes drop{from{opacity:0;transform:translateY(-14px);letter-spacing:.2em}to{opacity:1;transform:none;letter-spacing:.07em}}
 @keyframes grow{from{transform:scaleX(0)}to{transform:scaleX(1)}}
-@keyframes gild{from{background-position:0 0}to{background-position:-220% 0}}
+@keyframes gild{from{background-position:0 0}to{background-position:-183.3333% 0}}
 @keyframes sheen{from{background-position:130% 0}to{background-position:-130% 0}}
 @keyframes pulse{0%,100%{opacity:.55}50%{opacity:1}}
 @keyframes breathe{0%,100%{box-shadow:0 0 0 0 rgba(225,29,46,0)}50%{box-shadow:0 0 0 7px rgba(225,29,46,.13),0 0 34px rgba(225,29,46,.22)}}
@@ -369,8 +369,12 @@ function layout(blocks){
   const newPage=()=>{pages.push(items);items=[];y=PM};
   for(const b of blocks){
     if(b.k==='br'){if(items.length)newPage();continue}
+    if(b.k==='i'){let dw=Math.max(maxW*.25,Math.min(maxW,maxW*(b.fw||1))),dh=dw*(b.r||.75);const mh=PH-2*PM-70;
+      if(dh>mh){dw*=mh/dh;dh=mh}
+      if(y+dh>PH-PM-16&&items.length)newPage();
+      const im=new Image();im.src=b.src;items.push({img:true,im,x:(PW-dw)/2,y:y+4,w:dw,h:dh});y+=dh+18;continue}
     const head=b.k==='h',note=b.k==='f',fs=head?FS+6:note?FS-6:FS,lh=head?LH+10:note?LH-12:LH;
-    c.font=(head?'600 ':'')+fs+'px '+FONT;c.direction=b.rtl?'rtl':'ltr';
+    c.font=(head&&!b.rtl?'600 ':'')+fs+'px '+FONT;c.direction=b.rtl?'rtl':'ltr';
     if(head&&items.length)y+=12;if(note&&!b._n)y+=0;
     for(const line of wrapLines(c,b.t,maxW)){
       if(y+lh>PH-PM-16)newPage();
@@ -383,9 +387,10 @@ function drawPage(items,k,w,light){
   const s=w/PW,cv=mk(w,PH*s),g=cv.getContext('2d');
   g.scale(s,s);g.fillStyle=light?'#ffffff':'#141414';g.fillRect(0,0,PW,PH);
   g.fillStyle='#e11d2e';g.fillRect(PM,28,34,3);
-  g.textBaseline='top';
+  g.textBaseline='top';try{g.letterSpacing='0px';g.wordSpacing='0px';g.fontKerning='normal';g.textRendering='optimizeLegibility'}catch(e){}
   for(const it of items){
-    g.font=(it.head?'600 ':'')+it.fs+'px '+FONT;g.direction=it.rtl?'rtl':'ltr';g.textAlign=it.rtl?'right':'left';
+    if(it.img){try{g.drawImage(it.im,it.x,it.y,it.w,it.h);g.strokeStyle='rgba(0,0,0,.14)';g.lineWidth=1;g.strokeRect(it.x,it.y,it.w,it.h)}catch(e){}continue}
+    g.font=(it.head&&!it.rtl?'600 ':'')+it.fs+'px '+FONT;g.direction=it.rtl?'rtl':'ltr';g.textAlign=it.rtl?'right':'left';
     g.fillStyle=light?(it.head?'#b3121f':it.note?'#5b5b63':'#17171a'):(it.head?'#ff4d5a':'#e8e3da');
     if(it.just){const ws=it.t.split(' ');if(ws.length>1){const w_=ws.map(x=>g.measureText(x).width),sum=w_.reduce((a,b)=>a+b,0),nat=g.measureText(' ').width,gap=(PW-2*PM-sum)/(ws.length-1);
       if(gap>=nat*.6&&gap<=nat*3){let x=it.x;ws.forEach((w,i)=>{g.fillText(w,x,it.y);x+=(it.rtl?-1:1)*(w_[i]+gap)});continue}}}
@@ -399,14 +404,14 @@ async function textSource(blocks,label,rt,cover,title,light){
   if(!pages.length)throw new Error('No readable text was found in this file.');
   return{kind:label.toLowerCase(),title,n:pages.length,aspect:PW/PH,dark:!light,dir:rt?'rtl':'ltr',
     cover:cover||((t,d)=>makeCover(t,label,d==='rtl')),render:async k=>null,pages,
-    destroy(){}, _render(k,w){return drawPage(pages[k],k,w,light)}}}
+    destroy(){}, async _render(k,w){await Promise.all(pages[k].filter(i=>i.img).map(i=>i.im.decode().catch(()=>{})));return drawPage(pages[k],k,w,light)}}}
 
 function htmlBlocks(html){
   const doc=new DOMParser().parseFromString(html,'text/html');
   doc.querySelectorAll('script,style,head').forEach(e=>e.remove());
   const sel='h1,h2,h3,h4,h5,h6,p,li,pre,blockquote,dt,dd,figcaption,td,th',out=[];
   if(doc.body){
-    doc.body.querySelectorAll(sel).forEach(e=>{if(e.querySelector(sel))return;const t=e.textContent.replace(/\s+/g,' ').trim();if(t)out.push({k:/^H[1-6]$/.test(e.tagName)?'h':'p',t,rtl:isRtl(t)})});
+    doc.body.querySelectorAll(sel+',img').forEach(e=>{if(e.tagName==='IMG'){const h=e.getAttribute('src');if(h)out.push({k:'i',href:h,t:''});return}if(e.querySelector(sel))return;const t=e.textContent.replace(/\s+/g,' ').trim();if(t)out.push({k:/^H[1-6]$/.test(e.tagName)?'h':'p',t,rtl:isRtl(t)})});
     if(!out.length)(doc.body.textContent||'').split(/\n+/).forEach(l=>{l=l.trim();if(l)out.push({k:'p',t:l,rtl:isRtl(l)})})}
   return out}
 function plainBlocks(text,md){
@@ -479,7 +484,7 @@ async function loadPdf(f){
   return s}
 
 /* ---- إعادة تنسيق الـ PDF: بيسحب النص من الملف ويرصه من جديد بخط كبير على صفحة بيضا ---- */
-const RFV=4;
+const RFV=5;
 const rfOn=id=>{try{return localStorage.getItem('rf:'+id)==='1'}catch(e){return false}};
 /* كاش النص المستخرج في قاعدة بيانات لوحدها (من غير ما نلمس ملفات الكتب نفسها) */
 const rMem=new Map();
@@ -559,8 +564,8 @@ function buildBlocks(pgs){
   const pitch=med(pit)||H0*1.3;
   /* 4) فقرات + هوامش */
   const out=[];let pend=null;
-  const emit=p=>{out.push({k:p.head?'h':'p',t:p.t,rtl:p.rtl,j:!p.head});for(const n of p.notes)out.push({k:'f',t:'('+n.n+') '+n.t,rtl:isRtl(n.t)||p.rtl})};
-  for(const lines of pages){
+  const emit=p=>{if(p.img)out.push({k:'i',src:p.src,fw:p.fw,r:p.r,t:''});else out.push({k:p.head?'h':'p',t:p.t,rtl:p.rtl,j:!p.head});for(const n of p.notes)out.push({k:'f',t:'('+n.n+') '+n.t,rtl:isRtl(n.t)||p.rtl})};
+  for(const [pgi,lines] of pages.entries()){
     const markers=new Set();lines.forEach(l=>{for(const m of l.t.matchAll(/\[(\d+)\]/g))markers.add(+m[1]);for(const m of l.t.matchAll(/[^\d\s\[\(](\d{1,2})(?=[\s.,;:!?،؛»)”"]|$)/g))markers.add(+m[1])});
     const notes=[],body=[];let cn=null;
     for(const l of lines){
@@ -568,9 +573,11 @@ function buildBlocks(pgs){
       if(m&&(small||markers.has(toInt(m[1])))){cn={n:toInt(m[1]),t:l.t.replace(numNote,'')};notes.push(cn);continue}
       if(cn&&inZ&&small){cn.t=joinT(cn.t,l.t);continue}
       cn=null;body.push(l)}
-    const widths=body.map(l=>l.x1-l.x0).sort((a,b)=>a-b),full=widths.length?widths[Math.floor(widths.length*.9)]:0;
+    for(const im of (pgs[pgi].imgs||[])){let at=body.findIndex(l=>l.y<=im.ytop);if(at<0)at=body.length;body.splice(at,0,{img:true,src:im.src,fw:im.fw,r:im.r,y:im.ytop,x0:0,x1:0,t:'',h:0})}
+    const widths=body.filter(l=>!l.img).map(l=>l.x1-l.x0).sort((a,b)=>a-b),full=widths.length?widths[Math.floor(widths.length*.9)]:0;
     const ps=[];let c=null;
     for(const l of body){
+      if(l.img){if(c)ps.push(c);c=null;ps.push({img:true,src:l.src,fw:l.fw,r:l.r,t:'',head:false,rtl:false,notes:[],w:0});continue}
       const head=l.h>H0*1.25&&l.t.length<140,li=!head&&(numList.test(l.t)||bullet.test(l.t)),gap=c?c.y-l.y:0,
         brk=!c||head!==c.head||li||Math.abs(gap)<pitch*.3||gap>pitch*1.55||gap<0||(!head&&TERM.test(c.t)&&c.w<full*.82);
       if(brk){if(c)ps.push(c);c={t:l.t,head,rtl:l.rtl,y:l.y,w:l.x1-l.x0,notes:[]}}
@@ -580,22 +587,53 @@ function buildBlocks(pgs){
     /* رقم الهامش ملزوق في آخر كلمة (من غير [ ]): نعلّمه عشان نعرف الهامش بتاع أنهي مكان */
     for(const n of notes){for(const p of ps){if(p.head||p.t.includes('['+n.n+']'))continue;const re=new RegExp('([^\\d\\s\\[\\(])'+n.n+'(?=[\\s.,;:!?،؛»)”"]|$)');if(re.test(p.t)){p.t=p.t.replace(re,'$1['+n.n+']');break}}}
     for(const n of notes){
-      const host=ps[ps.length-1]||pend;
+      const host=[...ps].reverse().find(p=>!p.img)||pend;
       if(host)host.notes.push(n);else out.push({k:'f',t:'('+n.n+') '+n.t,rtl:isRtl(n.t),j:false})}
     let merged=false;
-    if(pend&&ps.length&&!pend.head&&!ps[0].head&&pend.rtl===ps[0].rtl&&!TERM.test(pend.t)&&!numList.test(ps[0].t)){
+    if(pend&&ps.length&&!pend.img&&!ps[0].img&&!pend.head&&!ps[0].head&&pend.rtl===ps[0].rtl&&!TERM.test(pend.t)&&!numList.test(ps[0].t)){
       const f=ps.shift();pend.t=joinT(pend.t,f.t);pend.notes.push(...f.notes);merged=true}
     if(pend&&(ps.length||!merged)){emit(pend);pend=null}
     if(ps.length){pend=ps.pop();ps.forEach(emit)}}
   if(pend)emit(pend);
-  return out.filter(b=>b.t&&b.t.trim())}
+  return out.filter(b=>b.k==='i'||(b.t&&b.t.trim()))}
 
+async function pageImages(pg,vp){
+  const ol=await pg.getOperatorList(),O=pdfjsLib.OPS,rects=[];
+  const mul=(a,b)=>[a[0]*b[0]+a[2]*b[1],a[1]*b[0]+a[3]*b[1],a[0]*b[2]+a[2]*b[3],a[1]*b[2]+a[3]*b[3],a[0]*b[4]+a[2]*b[5]+a[4],a[1]*b[4]+a[3]*b[5]+a[5]];
+  let m=[1,0,0,1,0,0];const stk=[];
+  for(let i=0;i<ol.fnArray.length;i++){const f=ol.fnArray[i],a=ol.argsArray[i];
+    if(f===O.save)stk.push(m);
+    else if(f===O.restore){if(stk.length)m=stk.pop()}
+    else if(f===O.transform)m=mul(m,a);
+    else if(f===O.paintFormXObjectBegin){stk.push(m);if(a&&a[0])m=mul(m,a[0])}
+    else if(f===O.paintFormXObjectEnd){if(stk.length)m=stk.pop()}
+    else if(f===O.paintImageXObject||f===O.paintInlineImageXObject||f===O.paintJpegXObject){
+      const M=mul(vp.transform,m),ps=[[0,0],[1,0],[0,1],[1,1]].map(p=>[M[0]*p[0]+M[2]*p[1]+M[4],M[1]*p[0]+M[3]*p[1]+M[5]]),
+        xs=ps.map(p=>p[0]),ys=ps.map(p=>p[1]),r={x0:Math.min(...xs),x1:Math.max(...xs),y0:Math.min(...ys),y1:Math.max(...ys)},w=r.x1-r.x0,h=r.y1-r.y0;
+      if(!(w>=40&&h>=30&&w>=vp.width*.1&&h>=vp.height*.04))continue;
+      if(w>vp.width*.93&&h>vp.height*.93)continue;
+      rects.push(r)}}
+  if(!rects.length)return[];
+  /* صور متقطعة لشرائح: نلمها */
+  let ch=true;while(ch){ch=false;for(let i=0;i<rects.length&&!ch;i++)for(let j=i+1;j<rects.length;j++){const a=rects[i],b=rects[j];
+    if(a.x0<=b.x1+4&&b.x0<=a.x1+4&&a.y0<=b.y1+4&&b.y0<=a.y1+4){a.x0=Math.min(a.x0,b.x0);a.x1=Math.max(a.x1,b.x1);a.y0=Math.min(a.y0,b.y0);a.y1=Math.max(a.y1,b.y1);rects.splice(j,1);ch=true;break}}}
+  const sc=Math.min(2.2,1200/vp.width),cv=mk(vp.width*sc,vp.height*sc),g=cv.getContext('2d');
+  g.fillStyle='#fff';g.fillRect(0,0,cv.width,cv.height);
+  await pg.render({canvasContext:g,viewport:pg.getViewport({scale:sc})}).promise;
+  const out=[];
+  for(const r of rects.slice(0,8)){
+    const sx=Math.max(0,Math.floor(r.x0*sc)),sy=Math.max(0,Math.floor(r.y0*sc)),sw=Math.min(cv.width-sx,Math.ceil((r.x1-r.x0)*sc)),sh=Math.min(cv.height-sy,Math.ceil((r.y1-r.y0)*sc));
+    if(sw<8||sh<8)continue;
+    const k=Math.min(1,900/sw),c2=mk(sw*k,sh*k);c2.getContext('2d').drawImage(cv,sx,sy,sw,sh,0,0,c2.width,c2.height);
+    out.push({ytop:vp.height-r.y0,src:c2.toDataURL('image/jpeg',.82),fw:Math.min(1,Math.max(.3,(r.x1-r.x0)/vp.width/.8)),r:sh/sw})}
+  cv.width=1;cv.height=1;return out}
 async function extractBlocks(d,prog){
   const pgs=[];
   for(let n=1;n<=d.numPages;n++){
     if(prog&&(n%4===1||n===d.numPages))prog(n,d.numPages);
-    const pg=await d.getPage(n),tc=await pg.getTextContent(),vh=pg.getViewport({scale:1}).height;
-    pgs.push({vh,items:tc.items.filter(i=>i.str&&i.str.trim()&&i.transform).map(i=>{const t=i.transform;
+    const pg=await d.getPage(n),tc=await pg.getTextContent(),vp=pg.getViewport({scale:1}),vh=vp.height;
+    let imgs=[];try{imgs=await pageImages(pg,vp)}catch(e){console.warn('img',e)}
+    pgs.push({vh,imgs,items:tc.items.filter(i=>i.str&&i.str.trim()&&i.transform).map(i=>{const t=i.transform;
       return{s:i.str,x:t[4],y:t[5],w:i.width||0,h:Math.abs(i.height)||Math.hypot(t[2],t[3])||10,rot:Math.abs(t[1])>.15*Math.hypot(t[0],t[1])}})})}
   return buildBlocks(pgs)}
 async function reflowPdf(s,b){
@@ -634,6 +672,14 @@ async function loadZip(f){
 
 /* ---- EPUB ---- */
 function resolvePath(base,href){const o=[];for(const p of (base+decodeURIComponent(href.split('#')[0])).split('/')){if(p==='..')o.pop();else if(p&&p!=='.')o.push(p)}return o.join('/')}
+async function epubImg(zip,dir,href){
+  let blob;
+  if(/^data:/i.test(href)){blob=await (await fetch(href)).blob()}
+  else{const f=zip.file(resolvePath(dir,href));if(!f)return null;blob=new Blob([await f.async('arraybuffer')],{type:MIME[extOf(href.split('?')[0])]||'image/jpeg'})}
+  const bmp=await bmpOf(blob),w=bmp.width,h=bmp.height;try{bmp.close&&bmp.close()}catch(e){}
+  if(!w||!h||w<40||h<40)return null;
+  const src=await new Promise((ok,no)=>{const r=new FileReader();r.onload=()=>ok(r.result);r.onerror=()=>no(r.error);r.readAsDataURL(blob)});
+  return{src,fw:Math.min(1,Math.max(.25,w/520)),r:h/w,t:''}}
 async function loadEpub(zip){
   const P=s=>new DOMParser().parseFromString(s,'application/xml');
   const opfPath=P(await zip.file('META-INF/container.xml').async('string')).querySelector('rootfile').getAttribute('full-path');
@@ -644,7 +690,9 @@ async function loadEpub(zip){
   const blocks=[];
   for(const it of spine){
     const file=zip.file(resolvePath(base,it.getAttribute('href')));if(!file)continue;
-    const b=htmlBlocks(await file.async('string'));if(b.length){blocks.push(...b,{k:'br'})}}
+    const b=htmlBlocks(await file.async('string')),dir=resolvePath(base,it.getAttribute('href')).replace(/[^\/]*$/,'');
+    for(let i=b.length-1;i>=0;i--){const x=b[i];if(x.k!=='i')continue;try{const r=await epubImg(zip,dir,x.href);if(r)Object.assign(x,r);else b.splice(i,1)}catch(e){b.splice(i,1)}}
+    if(b.length){blocks.push(...b,{k:'br'})}}
   let rt=lg?/^(ar|fa|he|ur)/i.test(lg.textContent.trim()):isRtl(blocks.slice(0,30).map(b=>b.t).join(' '));
   /* غلاف الكتاب */
   let cov=items.find(i=>(i.getAttribute('properties')||'').includes('cover-image'));
@@ -674,7 +722,7 @@ async function loadText(f,ext){
   if(text.includes('\u0000'))throw new Error('This file type is not supported (it is not a readable document).');
   const bad=(text.match(/\ufffd/g)||[]).length;
   if(bad>text.length*.02+3){const t2=new TextDecoder('windows-1256').decode(buf);text=arN(t2)>t2.length*.1?t2:new TextDecoder('windows-1252').decode(buf)}
-  const html=['html','htm','xhtml','xml'].includes(ext),blocks=html?htmlBlocks(text):plainBlocks(text,ext==='md'||ext==='markdown');
+  const html=['html','htm','xhtml','xml'].includes(ext),blocks=html?htmlBlocks(text).filter(b=>b.k!=='i'):plainBlocks(text,ext==='md'||ext==='markdown');
   return textSource(blocks,(ext||'TXT').slice(0,5).toUpperCase(),isRtl(blocks.slice(0,30).map(b=>b.t).join(' ')),null,'')}
 
 const NOPE=['cbr','rar','7z','mobi','azw','azw3','kfx','doc','xls','xlsx','ppt','pptx','djvu','odt','rtf'];
@@ -962,19 +1010,22 @@ function coverFit(pc){
   return{cv,color:'#000'}}
 function ensure(k){
   if(k<0||k>=N)return Promise.resolve('');
-  if(!cache.has(k))cache.set(k,(async()=>{
+  if(!cache.has(k)){const pr=(async()=>{
     const dp=Math.min(devicePixelRatio||1,3),zoom=src.kind==='pdf'&&k>0&&cropOn,
       pc=await src.render(k,Math.round(zoom?W*dp*1.4:Math.min(W,H*src.aspect)*dp)),o=(zoom&&fill(pc))||(k===0&&src.kind!=='image'&&coverFit(pc))||compose(pc),cv=o.cv;edge.set(k,o.color);
     const u=await new Promise(r=>cv.toBlob(b=>r(URL.createObjectURL(b)),'image/jpeg',.9));
-    urls.set(k,u);return u})());
+    try{const im=new Image();im.src=u;await im.decode()}catch(e){}
+    urls.set(k,u);return u})();pr.catch(()=>{if(cache.get(k)===pr)cache.delete(k)});cache.set(k,pr)}
   return cache.get(k)}
 function drop(){cache.clear();urls.forEach(URL.revokeObjectURL);urls.clear()}
 const img=k=>urls.has(k)?`<img src="${urls.get(k)}" alt="">`:'';
+let pfT=0;
+function prefetch(){clearTimeout(pfT);const my=idx;pfT=setTimeout(async()=>{for(const k of [idx+1,idx-1,idx+2,idx-2]){if(busy||idx!==my||!book)return;try{await ensure(k)}catch(e){}await new Promise(r=>setTimeout(r,60))}},280)}
 function setTop(){
   tp.innerHTML=img(idx);try{const ec=edge.get(idx)||(src&&src.dark?'#141414':'#fff'),m=document.querySelector('meta[name=theme-color]');if(m)m.content=ec;document.documentElement.style.background=ec;$('#rd').style.background=ec}catch(e){}
   $('#ftt').textContent=`${book.title} - صفحة ${idx+1} / ${N}`+(paused?'  · ⏸':'');$('#pbar').style.width=((idx+1)/N*100)+'%';
   if(!paused)saveProg();scSync(idx);
-  [idx+1,idx-1,idx+2,idx-2].forEach(ensure);
+  prefetch();
   [...cache.keys()].forEach(k=>{if(Math.abs(k-idx)>4){cache.get(k).then(()=>{URL.revokeObjectURL(urls.get(k));urls.delete(k)}).catch(()=>{});cache.delete(k)}})}
 const goFS=()=>{try{const e=document.documentElement,f=e.requestFullscreen||e.webkitRequestFullscreen;if(f&&!(document.fullscreenElement||document.webkitFullscreenElement)){const r=f.call(e,{navigationUI:'hide'});r&&r.catch&&r.catch(()=>{})}}catch(e){}};
 const outFS=()=>{try{document.documentElement.style.background='';$('#rd').style.background='';}catch(e){}try{const m=document.querySelector('meta[name=theme-color]');if(m)m.content='#000'}catch(e){}try{if(document.fullscreenElement||document.webkitFullscreenElement){const f=document.exitFullscreen||document.webkitExitFullscreen;const r=f.call(document);r&&r.catch&&r.catch(()=>{})}}catch(e){}};
@@ -1056,7 +1107,7 @@ function clip(poly,M,n,sg){
     if((fa>=0)!==(fb2>=0)){const t=fa/(fa-fb2);o.push([a[0]+t*(b[0]-a[0]),a[1]+t*(b[1]-a[1])])}});
   return o}
 const poly=p=>p.length?`polygon(${p.map(q=>q[0]+'px '+q[1]+'px').join(',')})`:'polygon(0 0,0 0,0 0)';
-function place(b,M,n){const D=W+H;
+function place(b,M,n){const D=Math.ceil(Math.hypot(W,H))+4;
   b.style.cssText=`left:${M[0]-D}px;top:${M[1]-D}px;width:${2*D}px;height:${2*D}px;transform:rotate(${Math.atan2(n[1],n[0])}rad)`}
 function draw(px,py){
   const{C,sg}=cur,sx=W-C[0];
@@ -1078,23 +1129,27 @@ function begin(side,bottom){
   const sv=bottom?1:-1;cur={side,stp,sg:side==='L'?1:-1,sv,C:[side==='L'?0:W,bottom?H:0]};cur.P=cur.C;
   sh.style.display=fw.style.display='block';draw(cur.C[0],cur.C[1]);return cur}
 function go(F,ms,arch,done,released){
-  const P0=cur.P,t0=performance.now();
-  (function fr(t){const k=Math.max(0,Math.min(1,(t-t0)/ms)),e=released?1-Math.pow(1-k,3):-(Math.cos(Math.PI*k)-1)/2;
-    draw(P0[0]+(F[0]-P0[0])*e,P0[1]+(F[1]-P0[1])*e-cur.sv*H*arch*Math.sin(Math.PI*e));
-    k<1?requestAnimationFrame(fr):done()})(t0)}
+  const P0=cur.P,t0=performance.now();let fin=false,wd=0;
+  const finish=()=>{if(fin)return;fin=true;clearTimeout(wd);try{done()}catch(e){console.error(e);try{end(false)}catch(_){}busy=false;cur=null}};
+  wd=setTimeout(finish,ms+1500); /* حماية: لو الأنيميشن وقف في النص نكمّل القلب بدل ما يعلّق */
+  (function fr(t){if(fin)return;const k=Math.max(0,Math.min(1,(t-t0)/ms)),e=released?1-Math.pow(1-k,3):-(Math.cos(Math.PI*k)-1)/2;
+    try{draw(P0[0]+(F[0]-P0[0])*e,P0[1]+(F[1]-P0[1])*e-cur.sv*H*arch*Math.sin(Math.PI*e))}catch(err){console.error(err);return finish()}
+    k<1?requestAnimationFrame(fr):finish()})(t0)}
 function end(ok){
+  if(!cur){busy=false;return}
   if(ok)idx+=cur.stp;
   tp.style.clipPath='none';sh.style.display=fw.style.display='none';cur=null;busy=false;setTop()}
 async function turn(side,bottom=true){
   const stp=stepOf(side);if(busy||idx+stp<0||idx+stp>=N)return;
-  await Promise.all([ensure(idx),ensure(idx+stp)]);
+  try{await Promise.all([ensure(idx),ensure(idx+stp)])}catch(e){console.error(e);return}
+  if(busy)return;
   if(begin(side,bottom))go([cur.C[0]+cur.sg*2*W,cur.C[1]],820,.22,()=>end(true))}
 const pos=e=>{const r=st.getBoundingClientRect();return[e.clientX-r.left,e.clientY-r.top]};
 st.onpointerdown=e=>{if(busy)return;const[x,y]=pos(e),t=performance.now();
   ptr={x0:x,y0:y,x,y,t,lt:t,vx:0,side:x<W/2?'L':'R',bottom:y>H/2,on:false};st.setPointerCapture(e.pointerId)};
 st.onpointermove=e=>{if(!ptr)return;const[x,y]=pos(e),now=performance.now();
   ptr.vx=(x-ptr.x)/Math.max(1,now-ptr.lt)*.6+ptr.vx*.4;ptr.x=x;ptr.y=y;ptr.lt=now;
-  if(!ptr.on&&(ptr.side==='L'?1:-1)*(x-ptr.x0)>8){if(!begin(ptr.side,ptr.bottom))return;ptr.on=true}
+  if(!ptr.on&&(ptr.side==='L'?1:-1)*(x-ptr.x0)>8){if(!begin(ptr.side,ptr.bottom)){ensure(idx+stepOf(ptr.side)).catch(()=>{});return}ptr.on=true}
   if(ptr.on){const m=Math.max(0,cur.sg*(x-ptr.x0))*1.7,q=Math.min(1,m/(2*W));
     draw(cur.C[0]+cur.sg*m,cur.C[1]-cur.sv*H*.18*Math.sin(Math.PI*q)+cur.sv*Math.min(0,cur.sv*(y-ptr.y0))*.8)}};
 st.onpointerup=e=>{if(!ptr)return;const p=ptr;ptr=null;
@@ -1105,6 +1160,7 @@ st.onpointerup=e=>{if(!ptr)return;const p=ptr;ptr=null;
     go(F,ms,ok?.05:0,()=>end(ok),true)
   }else if(performance.now()-p.t<500&&Math.hypot(p.x-p.x0,p.y-p.y0)<12){if(p.x0<W*.28)turn('L',p.bottom);else if(p.x0>W*.72)turn('R',p.bottom);else toggleUI()}};
 st.onpointercancel=()=>{if(ptr&&ptr.on)end(false);ptr=null};
+st.onlostpointercapture=()=>{if(ptr&&ptr.on)end(false);ptr=null};
 addEventListener('keydown',e=>{if(!book)return;
   if(e.key==='ArrowLeft')turn('L');else if(e.key==='ArrowRight')turn('R');else if(e.key==='Escape')$('#bk').click()});
 
