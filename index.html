@@ -1302,9 +1302,9 @@ function draw(u,phi){
   base();cx.clearRect(0,0,W,H);cx.drawImage(B,0,0,W,H);
   if(u<.5){cx.drawImage(A,0,0,W,H);return}
   frame();{const w=3*r+18,g=cx.createLinearGradient(u-r,0,u-r-w,0);
-    g.addColorStop(0,'rgba(0,0,0,.34)');g.addColorStop(.35,'rgba(0,0,0,.12)');g.addColorStop(1,'rgba(0,0,0,0)');
+    g.addColorStop(0,'rgba(0,0,0,.18)');g.addColorStop(.35,'rgba(0,0,0,.06)');g.addColorStop(1,'rgba(0,0,0,0)');
     cx.fillStyle=g;cx.fillRect(u-r-w,-BIG,w+r,2*BIG)}
-  cx.save();frame();cx.beginPath();cx.rect(u,-BIG,2*BIG,2*BIG);cx.clip();base();cx.drawImage(A,0,0,W,H);cx.restore();
+  cx.save();frame();cx.beginPath();cx.rect(u-r-.5,-BIG,2*BIG,2*BIG);cx.clip();base();cx.drawImage(A,0,0,W,H);cx.restore();
   const K=2*u-Math.PI*r,Mp=[C[0]+nx*(u-Math.PI*r),C[1]+ny*(u-Math.PI*r)],
     tl=clip(R,Mp,[nx,ny],-1).map(p=>{const d=(p[0]-C[0])*nx+(p[1]-C[1])*ny,e=K-2*d;return[p[0]+nx*e,p[1]+ny*e]});
   if(tl.length>2){
