@@ -489,12 +489,18 @@ async function textSource(blocks,label,rt,cover,title,light){
     pick(k,fx,fy){return pickIn(pages,k,fx,fy)},words(k){return pageWords(pages,k)},
     destroy(){}, async _render(k,w){const ims=pages[k].filter(i=>i.img);for(const i of ims)if(!i.im){i.im=new Image();i.im.src=i.src}await Promise.all(ims.map(i=>i.im.decode().catch(()=>{})));return drawPage(pages[k],k,w,light)}}}
 
+/* بنلم نص أي عنصر بإننا نحط مسافة عند أي حد فاصل بين تاج وتاج جواه (span/a/sup/br...)
+   عشان كلمتين متفصلين بتاج فرعي (تنسيق/رابط هامش/سطر جديد) ميتلزقوش في بعض */
+function textOf(el){let t='';el.childNodes.forEach(n=>{
+  if(n.nodeType===3)t+=n.nodeValue;
+  else if(n.nodeType===1){if(n.nodeName==='BR')t+=' ';else t+=' '+textOf(n)+' '}});
+  return t}
 function htmlBlocks(html){
   const doc=new DOMParser().parseFromString(html,'text/html');
   doc.querySelectorAll('script,style,head').forEach(e=>e.remove());
   const sel='h1,h2,h3,h4,h5,h6,p,li,pre,blockquote,dt,dd,figcaption,td,th',out=[];
   if(doc.body){
-    doc.body.querySelectorAll(sel+',img').forEach(e=>{if(e.tagName==='IMG'){const h=e.getAttribute('src');if(h)out.push({k:'i',href:h,t:''});return}if(e.querySelector(sel))return;const t=e.textContent.replace(/\s+/g,' ').trim();if(t)out.push({k:/^H[1-6]$/.test(e.tagName)?'h':'p',t,rtl:isRtl(t)})});
+    doc.body.querySelectorAll(sel+',img').forEach(e=>{if(e.tagName==='IMG'){const h=e.getAttribute('src');if(h)out.push({k:'i',href:h,t:''});return}if(e.querySelector(sel))return;const t=textOf(e).replace(/\s+/g,' ').trim();if(t)out.push({k:/^H[1-6]$/.test(e.tagName)?'h':'p',t,rtl:isRtl(t)})});
     if(!out.length)(doc.body.textContent||'').split(/\n+/).forEach(l=>{l=l.trim();if(l)out.push({k:'p',t:l,rtl:isRtl(l)})})}
   return out}
 function plainBlocks(text,md){
@@ -632,7 +638,7 @@ function buildBlocks(pgs){
           if(q){
             if(i.sup){}
             else if(q.sup)t+=' ';
-            else{const gap=rt?q.x-(i.x+i.w):i.x-(q.x+q.w);if((i.ocr||gap>Math.min(q.h,i.h)*.22)&&!/\s$/.test(t)&&!/^\s/.test(tx_))t+=' '}}
+            else{const gap=rt?q.x-(i.x+i.w):i.x-(q.x+q.w);if((i.ocr||gap>Math.min(q.h,i.h)*.17)&&!/\s$/.test(t)&&!/^\s/.test(tx_))t+=' '}}
           t+=tx_;q=i}
         t=t.replace(WM,' ').replace(/\s+/g,' ').trim();if(!t)continue;
         if(/^(by\s+)?google$/i.test(t))continue;
@@ -884,7 +890,9 @@ async function loadDocx(f){
   if(!file)throw new Error('This does not look like a valid .docx file.');
   const xml=new DOMParser().parseFromString(await file.async('string'),'application/xml'),blocks=[];
   for(const p of xml.getElementsByTagName('w:p')){
-    const t=[...p.getElementsByTagName('w:t')].map(n=>n.textContent).join('').replace(/\s+/g,' ').trim();if(!t)continue;
+    let t='';(function walk(n){for(const c of n.childNodes){const nm=c.nodeName;
+      if(nm==='w:t')t+=c.textContent;else if(nm==='w:br'||nm==='w:cr'||nm==='w:tab')t+=' ';else if(c.childNodes&&c.childNodes.length)walk(c)}})(p);
+    t=t.replace(/\s+/g,' ').trim();if(!t)continue;
     const ps=p.getElementsByTagName('w:pStyle')[0],h=ps&&/^(Heading|Title)/i.test(ps.getAttribute('w:val')||'');
     blocks.push({k:h?'h':'p',t,rtl:p.getElementsByTagName('w:bidi').length>0||isRtl(t)})}
   return textSource(blocks,'DOCX',isRtl(blocks.slice(0,30).map(b=>b.t).join(' ')),null,'')}
