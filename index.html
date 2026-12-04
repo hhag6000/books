@@ -1312,20 +1312,23 @@ function draw(u,phi){
     cx.beginPath();tl.forEach((p,i)=>i?cx.lineTo(p[0],p[1]):cx.moveTo(p[0],p[1]));cx.closePath();
     cx.shadowColor='rgba(0,0,0,.4)';cx.shadowBlur=16*dpr;cx.fillStyle=paper;cx.fill();
     cx.shadowColor='transparent';cx.shadowBlur=0;cx.clip();
-    base();cx.translate(C[0],C[1]);cx.rotate(a);cx.translate(K,0);cx.scale(-1,1);cx.rotate(-a);cx.translate(-C[0],-C[1]);
-    cx.globalAlpha=dk?.06:.1;cx.drawImage(A,0,0,W,H);cx.globalAlpha=1;
     if(!dk){frame();const g=cx.createLinearGradient(u,0,u+Math.max(30,r*2.2),0);g.addColorStop(0,'rgba(255,255,255,.22)');g.addColorStop(1,'rgba(255,255,255,0)');cx.fillStyle=g;cx.fillRect(u,-BIG,2*BIG,2*BIG)}
     cx.restore()}
+  /* مدى الورقة الفعلي على خط موازي للثنية على بعد up من الحرف: بنقص اللفة عليه عشان متبقاش شريط عايم بره الورقة */
+  const span=up=>{let lo=-1e9,hi=1e9;
+    for(const[c,b,L]of[[-ny,C[0]+up*nx,W],[nx,C[1]+up*ny,H]]){
+      if(Math.abs(c)<1e-9){if(b<0||b>L)return null;continue}
+      let s0=(0-b)/c,s1=(L-b)/c;if(s0>s1)[s0,s1]=[s1,s0];lo=Math.max(lo,s0);hi=Math.min(hi,s1)}
+    return hi>lo?[lo,hi]:null};
   if(r>=1.2){
     const n=Math.max(8,Math.ceil(Math.PI*r/2/2)),t0=Math.PI/2;
     for(let i=0;i<n;i++){
       const ta=t0+(Math.PI/2)*i/n,tb=t0+(Math.PI/2)*(i+1)/n,tm=(ta+tb)/2,
         ua=u-r*Math.sin(ta),ub=u-r*Math.sin(tb),sc=Math.cos(tm),upa=u-r*ta,
         lum=.5*Math.sin(tm)-.85*Math.cos(tm);
-      cx.save();frame();cx.beginPath();cx.rect(ua-.3,-BIG,ub-ua+.6,2*BIG);cx.clip();
+      const sp=span(u-r*tm);if(!sp)continue;
+      cx.save();frame();cx.beginPath();cx.rect(ua-.3,sp[0],ub-ua+.6,sp[1]-sp[0]);cx.clip();
       cx.fillStyle=paper;cx.fillRect(ua-1,-BIG,ub-ua+2,2*BIG);
-      cx.translate(ua,0);cx.scale(sc,1);cx.translate(-upa,0);cx.rotate(-a);cx.translate(-C[0],-C[1]);
-      cx.globalAlpha=dk?.06:.1;cx.drawImage(A,0,0,W,H);cx.globalAlpha=1;
       frame();
       cx.fillStyle=lum<.92?`rgba(0,0,0,${(.92-lum)*.5})`:`rgba(255,255,255,${(lum-.92)*(dk?.8:1.5)})`;
       cx.fillRect(ua-.5,-BIG,ub-ua+1,2*BIG);
