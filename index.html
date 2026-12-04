@@ -567,7 +567,7 @@ async function loadPdf(f){
   return s}
 
 /* ---- إعادة تنسيق الـ PDF: بيسحب النص من الملف ويرصه من جديد بخط كبير على صفحة بيضا ---- */
-const RFV=5;
+const RFV=6;
 const rfOn=id=>{try{return localStorage.getItem('rf:'+id)==='1'}catch(e){return false}};
 /* كاش النص المستخرج في قاعدة بيانات لوحدها (من غير ما نلمس ملفات الكتب نفسها) */
 const rMem=new Map();
@@ -632,7 +632,7 @@ function buildBlocks(pgs){
           if(q){
             if(i.sup){}
             else if(q.sup)t+=' ';
-            else{const gap=rt?q.x-(i.x+i.w):i.x-(q.x+q.w);if(gap>r.h*.15&&!/\s$/.test(t)&&!/^\s/.test(tx_))t+=' '}}
+            else{const gap=rt?q.x-(i.x+i.w):i.x-(q.x+q.w);if((i.ocr||gap>r.h*.15)&&!/\s$/.test(t)&&!/^\s/.test(tx_))t+=' '}}
           t+=tx_;q=i}
         t=t.replace(WM,' ').replace(/\s+/g,' ').trim();if(!t)continue;
         if(/^(by\s+)?google$/i.test(t))continue;
@@ -751,7 +751,7 @@ function ocrItems(data,sc,vh){
     const y0=l.bbox?l.bbox.y0:Math.min(...ws.map(w=>w.bbox.y0)),y1=l.bbox?l.bbox.y1:Math.max(...ws.map(w=>w.bbox.y1)),lh=y1-y0;
     if(lh<=0)continue;
     const yb=y1-.18*lh,hf=lh*.78/sc;
-    for(const w of ws)out.push({s:String(w.text),x:w.bbox.x0/sc,y:vh-yb/sc,w:(w.bbox.x1-w.bbox.x0)/sc,h:hf,rot:false})}
+    for(const w of ws)out.push({s:String(w.text),x:w.bbox.x0/sc,y:vh-yb/sc,w:(w.bbox.x1-w.bbox.x0)/sc,h:hf,rot:false,ocr:true})}
   return out}
 const hasWords=d=>!!(d&&((d.lines&&d.lines.length)||(d.blocks&&d.blocks.length)||(d.words&&d.words.length)));
 const fmtT=ms=>{const m=Math.max(1,Math.round(ms/60000));return m>=60?Math.floor(m/60)+' س '+(m%60)+' د':m+' د'};
