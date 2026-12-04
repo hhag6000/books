@@ -1355,9 +1355,10 @@ function coverFit(pc){
 function ensure(k){
   if(k<0||k>=N)return Promise.resolve('');
   if(!cache.has(k)){const pr=(async()=>{
-    const dp=Math.min(devicePixelRatio||1,3),zoom=src.kind==='pdf'&&k>0&&cropOn,
+    const isTxt=src.kind==='reflow'||src.kind==='epub'||src.kind==='docx'||src.kind==='txt',
+      dp=Math.min(devicePixelRatio||1,isTxt?2:3),zoom=src.kind==='pdf'&&k>0&&cropOn,
       pc=await src.render(k,Math.round(zoom?W*dp*1.4:Math.min(W,H*src.aspect)*dp)),o=(zoom&&fill(pc))||(k===0&&src.kind!=='image'&&coverFit(pc))||compose(pc),cv=o.cv;edge.set(k,o.color);
-    const u=await new Promise(r=>cv.toBlob(b=>r(URL.createObjectURL(b)),'image/jpeg',.9));
+    const u=await new Promise(r=>cv.toBlob(b=>r(URL.createObjectURL(b)),'image/jpeg',isTxt?.82:.9));
     const im=new Image();im.src=u;try{await im.decode()}catch(e){}
     imgs.set(k,im);urls.set(k,u);return u})();pr.catch(()=>{if(cache.get(k)===pr)cache.delete(k)});cache.set(k,pr)}
   return cache.get(k)}
@@ -1365,14 +1366,14 @@ function drop(){closePick();cache.clear();urls.forEach(URL.revokeObjectURL);urls
 const img=k=>urls.has(k)?`<img src="${urls.get(k)}" alt="">`:'';
 let pfT=0;
 function prefetch(){clearTimeout(pfT);const my=idx,d=lastDir;
-  ensure(idx+d).then(()=>ensure(idx+2*d)).catch(()=>{});
-  pfT=setTimeout(async()=>{for(const k of [idx-d,idx+2*d,idx-2*d]){if(busy||idx!==my||!book)return;try{await ensure(k)}catch(e){}await new Promise(r=>setTimeout(r,50))}},200)}
+  ensure(idx+d).then(()=>ensure(idx+2*d)).then(()=>ensure(idx+3*d)).catch(()=>{});
+  pfT=setTimeout(async()=>{for(const k of [idx-d,idx+4*d,idx-2*d,idx+5*d,idx-3*d]){if(busy||idx!==my||!book)return;try{await ensure(k)}catch(e){}await new Promise(r=>setTimeout(r,20))}},150)}
 function setTop(){closePick();
   tp.innerHTML=img(idx);try{const ec=edge.get(idx)||(src&&src.dark?'#141414':'#fff'),m=document.querySelector('meta[name=theme-color]');if(m)m.content=ec;document.documentElement.style.background=ec;$('#rd').style.background=ec}catch(e){}
   $('#ftt').textContent=`${book.title} - صفحة ${idx+1} / ${N}`+(paused?'  · ⏸':'');$('#pbar').style.width=((idx+1)/N*100)+'%';
   if(!paused)saveProg();scSync(idx);
   prefetch();
-  [...cache.keys()].forEach(k=>{if(Math.abs(k-idx)>4){cache.get(k).then(()=>{URL.revokeObjectURL(urls.get(k));urls.delete(k);imgs.delete(k)}).catch(()=>{});cache.delete(k)}})}
+  [...cache.keys()].forEach(k=>{if(Math.abs(k-idx)>7){cache.get(k).then(()=>{URL.revokeObjectURL(urls.get(k));urls.delete(k);imgs.delete(k)}).catch(()=>{});cache.delete(k)}})}
 const goFS=()=>{try{const e=document.documentElement,f=e.requestFullscreen||e.webkitRequestFullscreen;if(f&&!(document.fullscreenElement||document.webkitFullscreenElement)){const r=f.call(e,{navigationUI:'hide'});r&&r.catch&&r.catch(()=>{})}}catch(e){}};
 const outFS=()=>{try{document.documentElement.style.background='';$('#rd').style.background='';}catch(e){}try{const m=document.querySelector('meta[name=theme-color]');if(m)m.content='#000'}catch(e){}try{if(document.fullscreenElement||document.webkitFullscreenElement){const f=document.exitFullscreen||document.webkitExitFullscreen;const r=f.call(document);r&&r.catch&&r.catch(()=>{})}}catch(e){}};
 async function readBuf(blob){
