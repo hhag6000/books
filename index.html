@@ -1312,7 +1312,6 @@ function draw(u,phi){
     cx.beginPath();tl.forEach((p,i)=>i?cx.lineTo(p[0],p[1]):cx.moveTo(p[0],p[1]));cx.closePath();
     cx.shadowColor='rgba(0,0,0,.4)';cx.shadowBlur=16*dpr;cx.fillStyle=paper;cx.fill();
     cx.shadowColor='transparent';cx.shadowBlur=0;cx.clip();
-    if(!dk){frame();const g=cx.createLinearGradient(u,0,u+Math.max(30,r*2.2),0);g.addColorStop(0,'rgba(255,255,255,.22)');g.addColorStop(1,'rgba(255,255,255,0)');cx.fillStyle=g;cx.fillRect(u,-BIG,2*BIG,2*BIG)}
     cx.restore()}
   /* اللفة: بنرسم حدودها كمضلع واحد ناعم (بدل شرايح كل واحدة بطول مختلف كانت بتطلّع أطراف مسننة) */
   if(r>=1.2){
@@ -1331,13 +1330,9 @@ function draw(u,phi){
         for(let k=0;k<m;k++){const e=k/m;pts.push([mapX(p[0]+(q[0]-p[0])*e),p[1]+(q[1]-p[1])*e])}});
       cx.save();frame();cx.beginPath();pts.forEach((p,i)=>i?cx.lineTo(p[0],p[1]):cx.moveTo(p[0],p[1]));cx.closePath();cx.clip();
       cx.fillStyle=paper;cx.fillRect(u-r-2,-BIG,r+4,2*BIG);
-      const n=Math.max(10,Math.ceil(Math.PI*r/2/1.5)),t0=Math.PI/2;
-      for(let i=0;i<n;i++){
-        const ta=t0+(Math.PI/2)*i/n,tb=t0+(Math.PI/2)*(i+1)/n,tm=(ta+tb)/2,
-          ua=u-r*Math.sin(ta),ub=u-r*Math.sin(tb),
-          lum=.5*Math.sin(tm)-.85*Math.cos(tm);
-        cx.fillStyle=lum<.92?`rgba(0,0,0,${(.92-lum)*.5})`:`rgba(255,255,255,${(lum-.92)*(dk?.8:1.5)})`;
-        cx.fillRect(ua,-BIG,ub-ua+.35,2*BIG)}
+      {const g=cx.createLinearGradient(u-r,0,u,0);
+        g.addColorStop(0,dk?'rgba(255,255,255,.04)':'rgba(0,0,0,.045)');g.addColorStop(1,'rgba(0,0,0,0)');
+        cx.fillStyle=g;cx.fillRect(u-r-1,-BIG,r+2,2*BIG)}
       cx.restore()}}
 }
 const stepOf=side=>(side==='L')===rtl?1:-1;
