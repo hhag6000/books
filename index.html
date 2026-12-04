@@ -638,7 +638,10 @@ function buildBlocks(pgs){
           if(q){
             if(i.sup){}
             else if(q.sup)t+=' ';
-            else{const gap=rt?q.x-(i.x+i.w):i.x-(q.x+q.w);if((i.ocr||gap>Math.min(q.h,i.h)*.17)&&!/\s$/.test(t)&&!/^\s/.test(tx_))t+=' '}}
+            else{const gap=rt?q.x-(i.x+i.w):i.x-(q.x+q.w);
+              const cwQ=q.w/Math.max(1,[...q.s].filter(c=>!/\s/.test(c)).length),cwI=i.w/Math.max(1,[...i.s].filter(c=>!/\s/.test(c)).length),
+                cwThr=Math.min(cwQ,cwI)*.46,hThr=Math.min(q.h,i.h)*.17,thr=Math.min(cwThr,hThr);
+              if((i.ocr||gap>thr)&&!/\s$/.test(t)&&!/^\s/.test(tx_))t+=' '}}
           t+=tx_;q=i}
         t=t.replace(WM,' ').replace(/\s+/g,' ').trim();if(!t)continue;
         if(/^(by\s+)?google$/i.test(t))continue;
