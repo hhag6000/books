@@ -388,10 +388,10 @@ function makeCover(title,label,rt){
   return c}
 
 /* تقسيم النص لصفحات (للـ EPUB / DOCX / TXT / HTML) */
-const PW=600,PM=40,FS=25,LH=43;let PH=860;
+const PW=600,PM=40,FS=29,LH=50;let PH=860,PMT=PM;
 function layout(blocks){
-  const c=mk(10,10).getContext('2d'),pages=[],P=[],runs=[],firstOf=new Map(),srcOf=[],maxW=PW-2*PM;let items=[],y=PM,pageRun='',curHead='';
-  const newPage=()=>{runs.push(pageRun);pageRun=curHead;pages.push(items);items=[];y=PM};
+  const c=mk(10,10).getContext('2d'),pages=[],P=[],runs=[],firstOf=new Map(),srcOf=[],maxW=PW-2*PM;let items=[],y=PMT,pageRun='',curHead='';
+  const newPage=()=>{runs.push(pageRun);pageRun=curHead;pages.push(items);items=[];y=PMT};
   const mark=b=>{if(b.pg==null)return;if(!firstOf.has(b.pg))firstOf.set(b.pg,pages.length);if(srcOf[pages.length]==null)srcOf[pages.length]=b.pg};
   for(const b of blocks){
     if(b.k==='br'){if(items.length)newPage();continue}
@@ -415,11 +415,12 @@ function layout(blocks){
 function drawPage(items,k,w,light){
   const s=w/PW,cv=mk(w,PH*s),g=cv.getContext('2d');
   g.scale(s,s);g.fillStyle=light?'#ffffff':'#141414';g.fillRect(0,0,PW,PH);
-  g.fillStyle='#e11d2e';g.fillRect(PM,28,34,3);
+  const barY=PMT*.7,titleY=Math.max(4,PMT*.12);
+  g.fillStyle='#e11d2e';g.fillRect(PM,barY,34,3);
   g.textBaseline='top';try{g.letterSpacing='0px';g.wordSpacing='0px';g.fontKerning='normal';g.textRendering='optimizeLegibility'}catch(e){}
-  /* العنوان الحالي بالأحمر فوق كل صفحة (لو الصفحة مبتدية بعنوان مبنكررهوش) */
+  /* العنوان الحالي بالأحمر فوق كل صفحة (لو الصفحة مبتدية بعنوان مبنكررهوش)؛ بننزّله تحت أي مساحة آمنة (notch/status bar) عشان مايتغطّيش */
   if(items.run&&!((items.find(i=>!i.img)||{}).head)){const rt=isRtl(items.run);g.font='700 17px '+FONT;g.direction=rt?'rtl':'ltr';g.textAlign=rt?'right':'left';g.fillStyle=light?'#b3121f':'#ff4d5a';
-    let t=items.run;const mw=PW-2*PM;while(t.length>4&&g.measureText(t).width>mw)t=t.slice(0,-2);if(t!==items.run)t=t.trim()+'…';g.fillText(t,rt?PW-PM:PM,5)}
+    let t=items.run;const mw=PW-2*PM;while(t.length>4&&g.measureText(t).width>mw)t=t.slice(0,-2);if(t!==items.run)t=t.trim()+'…';g.fillText(t,rt?PW-PM:PM,titleY)}
   for(const it of items){
     if(it.img){try{g.drawImage(it.im,it.x,it.y,it.w,it.h);g.strokeStyle='rgba(0,0,0,.14)';g.lineWidth=1;g.strokeRect(it.x,it.y,it.w,it.h)}catch(e){}continue}
     g.font=(it.head&&!it.rtl?'600 ':'')+it.fs+'px '+FONT;g.direction=it.rtl?'rtl':'ltr';g.textAlign=it.rtl?'right':'left';
@@ -642,6 +643,8 @@ async function textSource(blocks,label,rt,cover,title,light){
   blocks=blocks.map(b=>b.t&&b.k!=='i'?{...b,t:fixText(b.t)}:b);
   try{await Promise.race([Promise.all([document.fonts.load('19px "Noto Sans Arabic"','ع'),document.fonts.load('600 25px "Noto Sans Arabic"','ع')]),new Promise(r=>setTimeout(r,2500))])}catch(e){}
   PH=Math.round(PW*Math.max(1.3,Math.min(2.3,innerHeight/innerWidth)));
+  /* نبعّد أول سطر عن الحافة فوق بقد الـnotch/شريط الحالة الحقيقي في الجهاز (SAT) بعد ما نحوّله لنفس وحدات الصفحة الافتراضية */
+  try{PMT=Math.round(PM+Math.max(0,SAT||0)*(PW/Math.max(1,innerWidth)))}catch(e){PMT=PM}
   const pages=layout(blocks);
   if(!pages.length)throw new Error('No readable text was found in this file.');
   return{kind:label.toLowerCase(),title,n:pages.length,aspect:PW/PH,dark:!light,dir:rt?'rtl':'ltr',
@@ -1294,8 +1297,10 @@ function fit(){
 function fill(pc){
   const q=pc.getContext('2d'),w=pc.width,h=pc.height,a=q.getImageData(0,0,w,h).data,at=(x,y)=>(y*w+x)*4,
     bg=[0,1,2].map(j=>{const v=[];for(let x=0;x<w;x+=5)v.push(a[at(x,2)+j],a[at(x,h-3)+j]);return v.sort((m,n)=>m-n)[v.length>>1]}),
-    rc=new Uint16Array(h),cc=new Uint16Array(w),ex=Math.round(w*.01),ey=Math.round(h*.01);
-  for(let y=ey;y<h-ey;y++)for(let x=ex;x<w-ex;x++){const i=at(x,y);if(Math.abs(a[i]-bg[0])+Math.abs(a[i+1]-bg[1])+Math.abs(a[i+2]-bg[2])>110){rc[y]++;cc[x]++}}
+    rc=new Uint16Array(h),cc=new Uint16Array(w),ex=Math.round(w*.01),ey=Math.round(h*.01),
+    /* بنفحص شبكة مخفّفة مش كل بكسل لبكسل، عشان تحديد حواف المسح يبقى أسرع بكتير على صفحات كبيرة من غير ما يأثر على الدقة */
+    step=Math.max(1,Math.round(Math.max(w,h)/900));
+  for(let y=ey;y<h-ey;y+=step)for(let x=ex;x<w-ex;x+=step){const i=at(x,y);if(Math.abs(a[i]-bg[0])+Math.abs(a[i+1]-bg[1])+Math.abs(a[i+2]-bg[2])>110){rc[y]++;cc[x]++}}
   const first=r=>r.findIndex(v=>v>1),last=r=>{let i=r.length-1;while(i>=0&&r[i]<2)i--;return i};
   let x0=first(cc),x1=last(cc),y0=first(rc),y1=last(rc);
   if(x0<0||y0<0||x1-x0<w*.3||y1-y0<h*.1)return null;
