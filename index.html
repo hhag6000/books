@@ -388,7 +388,7 @@ function makeCover(title,label,rt){
   return c}
 
 /* تقسيم النص لصفحات (للـ EPUB / DOCX / TXT / HTML) */
-const PW=600,PM=40,FS=29,LH=50;let PH=860,PMT=PM;
+const PW=600,PM=40,FS=35,LH=60;let PH=860,PMT=PM;
 function layout(blocks){
   const c=mk(10,10).getContext('2d'),pages=[],P=[],runs=[],firstOf=new Map(),srcOf=[],maxW=PW-2*PM;let items=[],y=PMT,pageRun='',curHead='';
   const newPage=()=>{runs.push(pageRun);pageRun=curHead;pages.push(items);items=[];y=PMT};
@@ -408,7 +408,7 @@ function layout(blocks){
       items.push({t:line,x:b.rtl?PW-PM:PM,y,rtl:b.rtl,head,note,fs,bid,off,just:!!b.j&&!head&&!laN(line)});off+=line.length+1;mark(b);y+=lh}
     if(b.j&&items.length){const l=items[items.length-1];l.just=false}
     if(head)curHead=b.t;
-    y+=head?16:note?4:8}
+    y+=head?16:note?4:(b.li?14:8)}
   if(items.length){runs.push(pageRun);pages.push(items)}
   pages.forEach((p,i)=>p.run=runs[i]||'');pages.firstOf=firstOf;pages.srcOf=srcOf;
   pages.P=P;return pages}
@@ -608,6 +608,8 @@ function fixTok(t){
 function fixText(t){
   t=t.replace(/[ﬁﬂﬀﬃﬄﬅﬆ]/g,c=>LIG[c]).replace(/[\u00ad\u200b\u200e\u200f]/g,'').replace(/\s+/g,' ');
   t=t.replace(/\s+([,.;])(?=\s|$)/g,'$1').replace(/([\u0621-\u064A])([،؛؟])(?=[\u0621-\u064A])/g,'$1$2 ');
+  /* فصل الأرقام عن الحروف العربية اللازقة بيها (مثلاً "1-أصول" → "1- أصول"، "2ما" → "2 ما") */
+  t=t.replace(/(\d)([\u0600-\u06FF])/g,'$1 $2').replace(/([\u0600-\u06FF])(\d)/g,'$1 $2');
   return t.split(' ').map(fixTok).join(' ').trim()}
 /* مكان كل كلمة على السطر (نفس حسابات الرسم بالظبط) */
 function lineWords(c,it){
@@ -644,7 +646,16 @@ async function textSource(blocks,label,rt,cover,title,light){
   try{await Promise.race([Promise.all([document.fonts.load('19px "Noto Sans Arabic"','ع'),document.fonts.load('600 25px "Noto Sans Arabic"','ع')]),new Promise(r=>setTimeout(r,2500))])}catch(e){}
   PH=Math.round(PW*Math.max(1.3,Math.min(2.3,innerHeight/innerWidth)));
   /* نبعّد أول سطر عن الحافة فوق بقد الـnotch/شريط الحالة الحقيقي في الجهاز (SAT) بعد ما نحوّله لنفس وحدات الصفحة الافتراضية */
-  try{PMT=Math.round(PM+Math.max(0,SAT||0)*(PW/Math.max(1,innerWidth)))}catch(e){PMT=PM}
+  try{
+    /* SAT بيرجع 0 في المتصفح العادي (مش standalone/PWA) —
+       في الحالة دي نستخدم حد أدنى معقول بناءً على نوع الجهاز */
+    const rawSAT=SAT||0;
+    const isMobile=/Mobi|Android|iPhone|iPad/i.test(navigator.userAgent);
+    const minSAT=rawSAT>=10?rawSAT:(isMobile?56:20);
+    PMT=Math.round(PM+minSAT*(PW/Math.max(1,innerWidth)));
+    /* حد أدنى صلب: 100 وحدة افتراضية ≈ 65px على شاشة 390px عرضها */
+    PMT=Math.max(100,PMT);
+  }catch(e){PMT=Math.max(100,PM)}
   const pages=layout(blocks);
   if(!pages.length)throw new Error('No readable text was found in this file.');
   return{kind:label.toLowerCase(),title,n:pages.length,aspect:PW/PH,dark:!light,dir:rt?'rtl':'ltr',
@@ -826,7 +837,7 @@ function buildBlocks(pgs){
   const pitch=med(pit)||H0*1.3;
   /* 4) فقرات + هوامش */
   const out=[];let pend=null;
-  const emit=p=>{if(p.img)out.push({k:'i',src:p.src,fw:p.fw,r:p.r,t:'',pg:p.pg});else out.push({k:p.head?'h':'p',t:p.t,rtl:p.rtl,j:!p.head,pg:p.pg});for(const n of p.notes)out.push({k:'f',t:'('+n.n+') '+n.t,rtl:isRtl(n.t)||p.rtl,pg:p.pg})};
+  const emit=p=>{if(p.img)out.push({k:'i',src:p.src,fw:p.fw,r:p.r,t:'',pg:p.pg});else out.push({k:p.head?'h':'p',t:p.t,rtl:p.rtl,j:!p.head,pg:p.pg,li:!!p.li});for(const n of p.notes)out.push({k:'f',t:'('+n.n+') '+n.t,rtl:isRtl(n.t)||p.rtl,pg:p.pg})};
   for(const [pgi,lines] of pages.entries()){
     const markers=new Set();lines.forEach(l=>{for(const m of l.t.matchAll(/\[(\d+)\]/g))markers.add(+m[1]);for(const m of l.t.matchAll(/[^\d\s\[\(](\d{1,2})(?=[\s.,;:!?،؛»)”"]|$)/g))markers.add(+m[1])});
     const notes=[],body=[];let cn=null;
@@ -844,9 +855,15 @@ function buildBlocks(pgs){
         head=(l.h>H0*1.25&&tl<140)||(l.hn&&tl<110)||(!endP&&tl<70&&gB>pitch*1.25&&(l.h>=H0*1.08||HEADPAT.test(l.t)))||(!endP&&tl<60&&l.t.split(' ').length<=8&&gB>pitch*1.5&&gA>pitch*1.5&&l.h>=H0*.98&&!/^\p{Ll}/u.test(l.t)),
         li=!head&&(numList.test(l.t)||bullet.test(l.t)),gap=c?c.y-l.y:0,
         brk=!c||head!==c.head||li||Math.abs(gap)<pitch*.3||gap>pitch*1.55||gap<0||(!head&&TERM.test(c.t)&&c.w<full*.82);
-      if(brk){if(c)ps.push(c);c={t:l.t,head,rtl:l.rtl,y:l.y,w:l.x1-l.x0,notes:[],pg:pgi}}
+      if(brk){if(c)ps.push(c);c={t:l.t,head,rtl:l.rtl,y:l.y,w:l.x1-l.x0,notes:[],pg:pgi,li}}
       else{c.t=joinT(c.t,l.t);c.y=l.y;c.w=l.x1-l.x0}}
     if(c)ps.push(c);
+    /* بنود فهرس/قائمة متتالية (زي "1-عنوان"، "2-عنوان"...) المفروض يتلوّنوا بنفس الطريقة بدل ما بعضهم يتحدد كعنوان وبعضهم لأ بسبب فروق بسيطة في المسافات */
+    for(let i=0;i<ps.length;i++){
+      if(ps[i].img||!ps[i].li)continue;
+      let j=i;while(j+1<ps.length&&!ps[j+1].img&&ps[j+1].li)j++;
+      if(j>i){const run=ps.slice(i,j+1),heads=run.filter(x=>x.head).length,want=heads>=run.length/2;run.forEach(x=>x.head=want)}
+      i=j}
     notes.sort((a,b)=>a.n-b.n);
     /* رقم الهامش ملزوق في آخر كلمة (من غير [ ]): نعلّمه عشان نعرف الهامش بتاع أنهي مكان */
     for(const n of notes){for(const p of ps){if(p.head||p.t.includes('['+n.n+']'))continue;const re=new RegExp('([^\\d\\s\\[\\(])'+n.n+'(?=[\\s.,;:!?،؛»)”"]|$)');if(re.test(p.t)){p.t=p.t.replace(re,'$1['+n.n+']');break}}}
@@ -907,7 +924,8 @@ async function extractBlocks(d,prog){
       return{s:i.str,x:t[4],y:t[5],w:i.width||0,h:Math.abs(i.height)||Math.hypot(t[2],t[3])||10,rot:Math.abs(t[1])>.15*Math.hypot(t[0],t[1])}})});
     /* بنسيب صفحات الـPDF تفضي ذاكرتها أول بأول (fonts وصور الـoperator list) عشان الكتب الكبيرة (500+ صفحة) متعملش كراش */
     try{pg.cleanup()}catch(e){}
-    await new Promise(r=>setTimeout(r))}
+    /* نرجّع التحكم للمتصفح بس كل 3 صفحات مش كل صفحة — كل setTimeout بياخد كام ملي ثانية، وده بيتجمّع على كتاب 500 صفحة */
+    if(n%3===0||n===d.numPages)await new Promise(r=>setTimeout(r))}
   return buildBlocks(pgs)}
 let tessP=null,rfCancel=false;
 function loadTess(){return tessP||(tessP=new Promise((ok,no)=>{
